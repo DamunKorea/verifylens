@@ -156,6 +156,17 @@ npx -y github:DamunKorea/verifylens ci --worktree
 
 작업 폴더(커밋 전 파일 포함)를 `origin/main`(없으면 `main`)과 비교해 요구사항마다 한 줄씩 보여 주고, 「다름」 · 「실패」가 있으면 종료 코드 1 로 끝납니다. 처음 한 번은 GitHub 에서 VerifyLens 를, 코드를 읽는 데 쓰는 TypeScript 와 함께 내려받고, 그 뒤로는 내려받은 것을 다시 씁니다.
 
+**PR 하나를 번호로 (비공개 저장소도).** PR 을 꺼낸 뒤 번호를 줍니다:
+
+```bash
+gh pr checkout 123
+npx -y github:DamunKorea/verifylens ci --pr 123 --run-tests
+```
+
+요구사항은 PR 글과 그 PR 이 닫는 이슈에서 뽑습니다. 글만 내 `gh` 로 읽으므로 요구사항 파일이 없어도 됩니다. 코드는 이 PC 의 git 에서 읽고, `--run-tests` 는 여기서 테스트를 돌려(Vitest · Jest · node:test, 또는 `--test-command "…"`) 그 결과를 씁니다. 코드는 PC 밖으로 나가지 않습니다.
+
+**약한 검사도 보여 줍니다.** 이번 변경이 더하거나 바꾼 검사 가운데 결과를 확인하지 않는 것(확인 줄 없음 · `expect(true).toBe(true)` · `()` 없는 확인 · 방금 정한 가짜 값을 그대로 확인 · `await` 없는 비동기 확인 · `catch` 안에서만 확인)과 이번 변경이 약하게 만든 것(느슨하게 · 반대로 바꾼 확인, 건너뛰거나 지운 검사)입니다. 아무것도 확인하지 않는 검사로만 이어진 요구사항은 「확인됨」이 되지 않습니다. 규칙으로 찾으며, 변경 전부터 약했던 줄은 적지 않습니다.
+
 이 저장소를 받아 두었으면 같은 명령을 `node src/cli.ts …` 로 돌립니다.
 
 ```bash

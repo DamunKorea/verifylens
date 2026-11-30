@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSampleRepo } from '../../src/demo.ts';
@@ -215,4 +215,75 @@ test('ci: usage errors are 2 in CI and 1 in a hook (2 would tell Claude Code to 
   assert.equal(hookBadBase.code, 1);
   assert.equal(hookBadBase.out, '');
   uncommitted(null);
+});
+
+
+// ci --pr: 비공개 PR 도 번호 한 줄로 (0.29.0). 우리가 만든 작은 저장소와 가짜 gh 로 시험한다(남의 코드를 돌리지 않는다).
+test('ci --pr: requirements from the PR text, code from local git, tests run here, weak tests listed', () => {
+  setLang('en');
+  const dir = mkdtempSync(join(tmpdir(), 'vl-pr-'));
+  const g = (...a: string[]) => execFileSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const keep = process.env.VL_FAKE_PR;
+  const fake = join(import.meta.dirname, 'fakegh.mjs');
+  try {
+    g('init', '-q', '-b', 'main');
+    g('config', 'user.email', 'test@example.com');
+    g('config', 'user.name', 'test');
+    writeFileSync(join(dir, 'package.json'), '{ "type": "module" }\n');
+    writeFileSync(join(dir, 'lock.mjs'), 'export function onFailedLogin(user) {\n  user.failures += 1;\n}\n');
+    g('add', '.');
+    g('commit', '-q', '-m', 'base');
+    g('checkout', '-q', '-b', 'feat');
+    writeFileSync(join(dir, 'lock.mjs'), 'export function onFailedLogin(user) {\n  user.failures += 1;\n  if (user.failures >= 5) user.locked = true;\n}\n');
+    mkdirSync(join(dir, 'test'));
+    const lines = [
+      "import { test } from 'node:test';",
+      "import assert from 'node:assert';",
+      "import { onFailedLogin } from '../lock.mjs';",
+      '',
+      "test('locks the account after 5 consecutive failures', () => {",
+      '  const user = { failures: 0, locked: false };',
+      '  for (let i = 0; i < 5; i++) onFailedLogin(user);',
+      '  assert.equal(user.locked, true);',
+      '});',
+      '',
+      "test('counts a failed login', () => {",
+      '  onFailedLogin({ failures: 0 });',
+      '  assert.ok(true);',
+      '});',
+      '',
+    ];
+    writeFileSync(join(dir, 'test', 'lock.test.mjs'), lines.join('\n'));
+    g('add', '.');
+    g('commit', '-q', '-m', 'lock after 5');
+    process.env.VL_FAKE_PR = JSON.stringify({
+      number: 7,
+      title: 'Lock accounts',
+      url: 'https://example.test/pr/7',
+      baseRefName: 'main',
+      headRefOid: g('rev-parse', 'HEAD'),
+      body: '## Requirements\n- Lock the account after 5 consecutive failures\n',
+      closingIssuesReferences: [],
+    });
+    const out: string[] = [];
+    const sink: CiIO = { out: (s) => void out.push(s), err: (s) => void out.push(s) };
+    const code = runCi({ repo: dir, pr: '7', gh: fake, 'run-tests': 'true', 'test-command': 'node --test --test-reporter=junit --test-reporter-destination=${report}' }, undefined, sink);
+    const text = out.join('\n');
+    assert.equal(code, 0, text);
+    assert.match(text, /PR #7 · Lock accounts/);
+    assert.match(text, /1 requirement\(s\) taken from PR #7/);
+    assert.match(text, /R1 · Verified — Lock the account after 5 consecutive failures/);
+    assert.match(text, /Weak tests in this change: 1/);
+    assert.match(text, /lock\.test\.mjs:13 "counts a failed login" — checks a constant/);
+    // PR 의 커밋은 있지만 다른 브랜치를 꺼내 둔 때: --run-tests 는 사용법 오류, 테스트 없이는 판단한다
+    g('checkout', '-q', 'main');
+    assert.equal(runCi({ repo: dir, pr: '7', gh: fake, 'run-tests': 'true' }, undefined, { out: () => {}, err: () => {} }), 2);
+    const out2: string[] = [];
+    assert.equal(runCi({ repo: dir, pr: '7', gh: fake }, undefined, { out: (s) => void out2.push(s), err: () => {} }), 0);
+    assert.match(out2.join('\n'), /R1 · Not verified/);
+  } finally {
+    if (keep === undefined) delete process.env.VL_FAKE_PR;
+    else process.env.VL_FAKE_PR = keep;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

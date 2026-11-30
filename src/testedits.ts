@@ -30,10 +30,17 @@ function callee(e: ts.Expression): { suite: boolean; skip: boolean } | null {
   return null;
 }
 
+/** 검사 파일을 읽은 구문 나무 (.tsx · .jsx 는 JSX 로) */
+export const parseTestFile = (file: string, text: string) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /x$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+
 /** 파일 안의 검사들 (describe 이름까지 붙인 이름 · 줄 · 글) */
 export function testBlocks(file: string, text: string): Block[] {
-  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /x$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const out: Block[] = [];
+  return testCalls(parseTestFile(file, text)).map(({ node, ...b }) => ({ ...b, text: node.getText() }));
+}
+
+/** 파일 안의 검사 부르기(it · test …)와 그 구문 나무 마디. 약한 검사를 찾을 때 쓴다 (0.29.0) */
+export function testCalls(sf: ts.SourceFile): (Omit<Block, 'text'> & { node: ts.CallExpression })[] {
+  const out: (Omit<Block, 'text'> & { node: ts.CallExpression })[] = [];
   const visit = (node: ts.Node, parents: string[], skipped: boolean) => {
     if (ts.isCallExpression(node)) {
       const c = callee(node.expression);
@@ -48,7 +55,7 @@ export function testBlocks(file: string, text: string): Block[] {
           for (const a of node.arguments.slice(1)) visit(a, [...parents, title], skip);
           return;
         }
-        out.push({ title, full: [...parents, title].join(' '), line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, text: node.getText(sf), skipped: skip });
+        out.push({ title, full: [...parents, title].join(' '), line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, node, skipped: skip });
         return;
       }
     }

@@ -141,6 +141,17 @@ npx -y github:DamunKorea/verifylens ci --worktree --lang en
 
 It compares your working folder, including uncommitted files, with `origin/main` (or `main`), prints one line per requirement and exits with 1 when one is Different or Failed. The first run downloads VerifyLens from GitHub together with TypeScript, which it uses to read your code; later runs reuse the download.
 
+**One pull request, private ones too.** Check it out, then give its number:
+
+```bash
+gh pr checkout 123
+npx -y github:DamunKorea/verifylens ci --pr 123 --run-tests --lang en
+```
+
+The requirements come from the pull request text and the issues it closes, read with your own `gh` (only the text; no requirements file needed). The code is read from your local git, and `--run-tests` runs your tests here (Vitest, Jest or node:test; or `--test-command "…"`) and uses the results. Your code does not leave your machine.
+
+**Weak tests are listed too.** Tests the change added or changed that check no result (no check, `expect(true).toBe(true)`, a matcher without `()`, the value just given to a mock, an async check without `await`, a check only inside `catch`) or that it weakened (a loosened or flipped check, a skipped or removed test). A requirement linked only to tests that check nothing is not counted as Verified. They are found by rules: lines that were already weak before the change are not listed.
+
 From a clone of this repository, the same commands run as `node src/cli.ts …`:
 
 ```bash

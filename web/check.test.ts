@@ -192,7 +192,8 @@ test('lines that are not judged say so, and a passing test that stays Not verifi
 // 「미확인」이면 이 PR 이 바꾼 줄과 이 PR 이 더한 검사를 「직접 볼 곳」으로 보인다 (실제 PR 여섯 저장소, 0.28.0)
 test('with a pull request, evidence found only inside the change links only the change’s new tests', () => {
   const code = "export function lockoutText(account: { locked: boolean }) {\n  if (account.locked) return 'a locked account cannot log in';\n  return '';\n}\n\nexport function login(account: { locked: boolean }) {\n  if (account.locked) throw new Error('LOCKED');\n  return true;\n}\n";
-  const spec = "import { login } from './auth';\nit('refuses to log in a locked account', () => {});\n";
+  // 몸통이 빈 검사는 아무것도 확인하지 않아 확인됨의 근거가 되지 않는다 (0.29.0) — 예제 검사도 결과를 확인한다
+  const spec = "import { login } from './auth';\nit('refuses to log in a locked account', () => {\n  expect(() => login({ locked: true })).toThrow('LOCKED');\n});\n";
   const old = { name: 'a locked account cannot log in', status: 'pass' as const };
   const run = (tests: { name: string; status: 'pass' }[], extra: Record<string, string> = {}, baseFiles?: Record<string, string>, changed?: Record<string, number[] | null>) =>
     runCheck({ requirements: '- R1: A locked account cannot log in', fileName: '', code: '', tests, lang: 'en', files: { 'src/auth.ts': code, ...extra }, baseFiles, changed }).rows[0];

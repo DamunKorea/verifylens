@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import type { Boundary, Constraint, Evidence, NumPart, Overall, Relation, ReqResult, ReqSummary, Report, Requirement, ResultSet, SchemaField, TestCase, TestStatus, Unit, UnitKind } from './types.ts';
 import { analyzeFile, resolveRefs } from './analyze.ts';
 import { boundaryNote, calendarBoundary, judge, matchScale, missingBoundary, partValue, pick } from './numeric.ts';
-import { changedFiles, changedLines, changedPaths, mergeBase, shortSha, showFile, trackedFiles, uncommittedFiles, worktreeChangedFiles, worktreeChangedLines } from './git.ts';
+import { changedFiles, changedLines, changedPaths, mergeBase, shortSha, showFile, trackedFiles, uncommittedFiles, untrackedFiles, worktreeChangedFiles, worktreeChangedLines } from './git.ts';
 import { parseTestReport } from './tests.ts';
 import { addedTests, diffTestFiles } from './testedits.ts';
-import type { AddedTest, TestEdit } from './types.ts';
+import { CANT_FAIL, weakTests } from './weaktests.ts';
+import type { AddedTest, TestEdit, WeakTest } from './types.ts';
 import { tokenize, stem } from './tokens.ts';
 import { conceptsFor, normalizePhrases } from './glossary.ts';
 import { L, setLabel } from './i18n.ts';
@@ -21,7 +22,7 @@ const TEST_FILE = /(\.test\.|\.spec\.|__tests__\/|(^|\/)tests?\/)/;
  * worktree 가 true 면 ref 의 커밋이 아니라 지금 작업 폴더를 본다: 커밋한 것 + 커밋 전 수정 + 새 파일.
  * AI 가 방금 고친, 아직 커밋하지 않은 코드를 확인하려면 이쪽이어야 한다.
  */
-export function analyzeResult(opts: { key: 'A' | 'B'; repo: string; base: string; ref: string; junit?: string; worktree?: boolean }): ResultSet {
+export function analyzeResult(opts: { key: 'A' | 'B'; repo: string; base: string; ref: string; junit?: string; worktree?: boolean; prScope?: boolean }): ResultSet {
   const { key, repo, base, ref } = opts;
   const from = opts.worktree ? mergeBase(repo, base) : '';
   const lines = opts.worktree ? worktreeChangedLines(repo, from) : changedLines(repo, base, ref);
@@ -62,19 +63,27 @@ export function analyzeResult(opts: { key: 'A' | 'B'; repo: string; base: string
   // 이번 변경에서 바뀐 · 지운 검사: 검사 파일을 갈라진 지점의 글과 견준다
   const testEdits: TestEdit[] = [];
   const added: AddedTest[] = [];
+  const weak: WeakTest[] = [];
   try {
     const fork = opts.worktree ? from : mergeBase(repo, base, ref);
-    const changed = (opts.worktree ? changedPaths(repo, fork) : changedPaths(repo, base, ref))
-      .filter((p) => CODE_EXT.test(p.path) && TEST_FILE.test(p.path))
-      .map((p) => ({ file: p.path, before: showFile(repo, fork, p.old), after: p.deleted ? null : read(p.path) }));
+    const isTest = (f: string) => CODE_EXT.test(f) && TEST_FILE.test(f);
+    const all = (opts.worktree ? changedPaths(repo, fork, undefined, true) : changedPaths(repo, base, ref, true))
+      .filter((p) => isTest(p.path))
+      .map((p) => ({ file: p.path, before: p.added ? null : showFile(repo, fork, p.old), after: p.deleted ? null : read(p.path), added: !!p.added }));
+    // 작업 폴더: 아직 git 이 모르는 새 검사 파일도 (에이전트가 막 만든 검사)
+    if (opts.worktree) for (const f of untrackedFiles(repo)) if (isTest(f) && !all.some((c) => c.file === f)) all.push({ file: f, before: null, after: read(f), added: true });
+    // 바뀐 검사 · 이 변경이 더한 검사는 전처럼 고친 파일에서만 본다(판정이 그대로이게). PR 로 볼 때(--pr)는 체험 페이지처럼 새 파일도
+    const changed = opts.prScope ? all : all.filter((c) => !c.added);
     // 도우미 파일만 바뀌었으면, 그것을 가져오는 (바뀌지 않은) 검사 파일도 읽는다
     const others = () =>
       allFiles
-        .filter((f) => CODE_EXT.test(f) && TEST_FILE.test(f) && !changed.some((c) => c.file === f))
+        .filter((f) => isTest(f) && !changed.some((c) => c.file === f))
         .map((f) => ({ file: f, text: read(f) }))
         .filter((x): x is { file: string; text: string } => x.text !== null);
     testEdits.push(...diffTestFiles(changed, others));
     added.push(...addedTests(changed));
+    // 약한 검사는 새 검사 파일에서도 찾는다 (0.29.0)
+    weak.push(...weakTests(all));
   } catch {
     /* 견줄 수 없으면 검사 변경은 보이지 않는다 */
   }
@@ -101,6 +110,9 @@ export function analyzeResult(opts: { key: 'A' | 'B'; repo: string; base: string
     tests,
     testEdits,
     ...(added.length ? { addedTests: added } : {}),
+    ...(weak.length ? { weakTests: weak } : {}),
+    // PR 글에서 요구사항을 가져와 그 PR 의 바뀐 줄로 본다 (ci --pr, 0.29.0): 체험 페이지의 PR 주소와 같은 규칙
+    ...(opts.prScope ? { prScope: true } : {}),
     perReq: {},
   };
 }
@@ -126,6 +138,7 @@ export function analyzeFiles(o: {
   resolveRefs(analyses, (f) => o.files[f] ?? null, Object.keys(o.files));
   const testEdits: TestEdit[] = [];
   const added: AddedTest[] = [];
+  const weak: WeakTest[] = [];
   if (o.baseFiles) {
     const base = o.baseFiles;
     const tests = [...new Set([...Object.keys(base), ...Object.keys(o.files)])].filter((f) => CODE_EXT.test(f) && TEST_FILE.test(f));
@@ -133,8 +146,9 @@ export function analyzeFiles(o: {
     const others = () => tests.filter((f) => base[f] === o.files[f] && o.files[f] !== undefined).map((f) => ({ file: f, text: o.files[f] }));
     testEdits.push(...diffTestFiles(changed, others));
     added.push(...addedTests(changed));
+    weak.push(...weakTests(changed));
   }
-  return { key: o.key, label: setLabel(o.key), ref: o.ref, sha: o.sha, files: o.files, analyses, units: analyses.flatMap((a) => a.units), dyn: analyses.flatMap((a) => a.dyn), tests: o.tests ?? [], testEdits, ...(added.length ? { addedTests: added } : {}), ...(o.changed ? { prScope: true } : {}), perReq: {} };
+  return { key: o.key, label: setLabel(o.key), ref: o.ref, sha: o.sha, files: o.files, analyses, units: analyses.flatMap((a) => a.units), dyn: analyses.flatMap((a) => a.dyn), tests: o.tests ?? [], testEdits, ...(added.length ? { addedTests: added } : {}), ...(weak.length ? { weakTests: weak } : {}), ...(o.changed ? { prScope: true } : {}), perReq: {} };
 }
 
 /** 숫자가 요구사항의 값과 같은가 (단위 환산 포함) */
@@ -957,7 +971,12 @@ export function evaluate(sets: ResultSet[], reqs: Requirement[], repo: string, b
       // 이번 변경에서 바뀐 검사 가운데 이 요구사항의 것: 실행 결과와 같은 이름 규칙으로 잇는다 (지운 검사는 실행 결과에 없다)
       const edits = r.unreadable ? [] : (s.testEdits ?? []).filter((e) => editLinked(r, e, mapped, evidence));
       if (edits.length) rr.edits = edits;
-      const look = r.unreadable ? undefined : lookTests(r, s, evidence, mapped);
+      // 이어진 검사 가운데 약한 것 · 약해진 것 (0.29.0). 통과한 이어진 검사가 모두 「통과해도 아무것도 확인하지 못하는」 것이면 확인됨이 아니다
+      const weak = r.unreadable ? [] : (s.weakTests ?? []).filter((w) => w.full && (mapped.some((t) => sameTestName(t.name, w.full) || sameTestName(t.name, w.title)) || editLinked(r, { file: w.file, line: w.line, title: w.title, full: w.full, kind: 'changed', values: [], fewerChecks: 0 }, mapped, evidence)));
+      if (weak.length) rr.weak = weak;
+      const passing = mapped.filter((t) => t.status === 'pass');
+      if (passing.length && passing.every((t) => weak.some((w) => CANT_FAIL.has(w.kind) && (sameTestName(t.name, w.full) || sameTestName(t.name, w.title))))) rr.cantFail = true;
+      const look =r.unreadable ? undefined : lookTests(r, s, evidence, mapped);
       if (look) rr.lookTests = look;
       s.perReq[r.id] = rr;
     }
@@ -1006,5 +1025,7 @@ function summarize(req: Requirement, sets: ResultSet[]): ReqSummary {
   if (ownOnly) overall = relation.kind === '불일치' || boundaryBad ? '다름' : '미확인';
   // 근거 줄이 이번 변경 밖이면 「확인됨」이라 하지 않는다 (「다름」 · 「실패」는 그대로 알린다)
   if (overall === '확인됨' && evs.some((e) => e.outsideChange)) overall = '미확인';
+  // 통과한 이어진 검사가 모두 「통과해도 아무것도 확인하지 못하는」 검사면 그 통과는 근거가 아니다 (0.29.0)
+  if (overall === '확인됨' && evs.some((e) => e.cantFail)) overall = '미확인';
   return { req, relation, overall, notes };
 }

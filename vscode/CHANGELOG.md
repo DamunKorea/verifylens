@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.29.0
+
+Weak tests in a change are now pointed out, and a private pull request can be checked with one line.
+
+- **Weak tests.** Tests a change added or changed are checked by rules for shapes that pass without checking anything. These are the shapes people kept raising about AI-written tests:
+  - no check at all (the test calls the code and checks no result, so it fails only if something throws);
+  - a matcher that is never called (`expect(x).toBe;`);
+  - a fixed value checked against a fixed value (`expect(true).toBe(true)`, `assert.ok(true)`);
+  - checking the value just given to a mock (`m.mockReturnValue(5); expect(m()).toBe(5)`);
+  - an async check that is not awaited (`expect(p).rejects.toThrow()` without `await` or `return`);
+  - a check that runs only inside `catch`, so the test passes when nothing throws;
+  - the file under test mocked as a whole (`vi.mock('../src/login')` in `login.test.ts`);
+  - a check loosened (`toBe(0)` → `toBeGreaterThanOrEqual(0)`), flipped (`toThrow()` → `not.toThrow()`), skipped, or removed in this change. A test moved to another file is not counted as removed.
+  Lines that were already weak before the change are not listed. The list appears in the terminal, as warnings on the pull request, in the pull request summary, on the browser page (click a line to open it), and in the agent hook, which asks the agent once to fix tests that check nothing or were weakened.
+- **A requirement linked only to tests that check nothing is not Verified.** It stays Not verified with the reason "the linked test checks no result". Verdicts on all our earlier cases did not change.
+- **`ci --pr 123`: one pull request, private ones too.** The requirements come from the pull request text and the issues it closes, read with your own `gh` (only the text). The code is read from this machine's git, so check the pull request out first (`gh pr checkout 123`). `--run-tests` runs your tests here (Vitest, Jest or node:test, or `--test-command`) and uses the results. Your code does not leave this machine.
+- **New test files count in the terminal and the agent hook too.** Before, only test files that already existed were compared; a test file the agent had just created was not read for weak tests.
+- **Measured** (our own reading of each flag; a regression check, not a benchmark):
+  - Three repositories we had not looked at, using three different test tools (vitest, ava, mocha with supertest), the first 10 merged pull requests that touched tests in each, first run: 10 flags in 4 of 30 pull requests. 7 were tests removed in that pull request (true; the pull requests changed behavior, so removing them may be right). 3 were "checks only in catch" and all 3 were wrong: one was a `try` inside a handler function, two were set-up code whose `catch` rethrows while the real checks come later. That rule now looks only at the test's own `try` and only when every check is inside the `catch`; the 3 are gone.
+  - Eight repositories seen before (76 pull requests): one test with no check (true: it checks that overlapping calls settle without throwing) and four removed tests. Three wrong "fixed value" flags on a helper (`fetchLang('en')`) were fixed before the first run above.
+  - None of these merged pull requests had a test that checks a fixed value, an uncalled matcher, a mock's own value or an unawaited check, so how well those are caught is shown only on our made-up examples in the tests.
+- The marketplace page links to our X account, [@the_100_9](https://x.com/the_100_9).
+
 ## 0.28.0
 
 Better results on pull requests checked on the browser page: fewer lines that are not requirements, evidence on the lines the pull request changed, and, for requirements that stay Not verified, where to look yourself. Verdicts on all our earlier cases did not change.

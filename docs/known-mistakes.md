@@ -71,6 +71,7 @@ These stay Not verified, or show a weaker evidence line. Add `| keywords: ...` t
 - "Only admins" shows the reason "whole function" instead of "extra condition".
 - Without keywords, a rate limit can be linked to a retry file, and English sentences sometimes pick a weaker evidence line.
 - On real pull requests (0.28.0 test), an evidence line next to the deciding condition is still possible, for example a condition that was only reformatted in the same function. A wish from an issue ("Hooking into `Response.json()` errors") can be Verified by a new test that only shares its words. Notes on limits ("Ownership and ACLs are not carried over"), vague summary lines ("Improved reliability") and lists of single header names are still taken as requirements. Test names built in a loop (`for (const t of cases) it(t.input, …)`) are not read, so those tests are never linked.
+- Weak tests (0.29.0) are looked for only in tests the change added or changed. Not read yet: rewritten snapshots, a loosened `assert` check (`assert.strictEqual` → `assert.ok`), mocks set up in `beforeEach` or another file, and checks inside a helper from another file (such a test can be listed as "no check"). On the first run on three new repositories, all three "checks only in catch" flags were wrong (a `try` inside a handler, and set-up code that rethrows); that rule was narrowed in the same version.
 - TypeScript type requirements ("A type error when …") are not read. They say "type-level requirement, not readable".
 - A time window written another way than a time difference, a calendar check (`isSameDay`, `getMonth() ===`), `startOfDay` / `subHours`, or a name such as `today` / `recent`.
 - "Once a day" written as a list filtered to today (`today.length >= 1`) stays Not verified.
@@ -179,6 +180,7 @@ VerifyLens 는 LLM 이 아니라 규칙으로 판단해서, 규칙을 고치기 
 - 「관리자만」의 이유가 「조건이 더 있음」 대신 「함수 전체」로 나옴
 - 키워드 없이 쓰면 요청 횟수 제한이 재시도 파일에 이어질 수 있고, 영어 문장에서 근거 줄을 덜 맞게 고를 때가 있음
 - 실제 PR 에서(0.28.0 시험) 판단하는 조건 바로 옆 줄을 근거로 잡을 때가 아직 있음. 예: 같은 함수에서 서식만 바뀐 조건. 이슈의 바람(「Hooking into `Response.json()` errors」)이 낱말만 겹치는 새 검사로 「확인됨」이 될 수 있음. 한계를 적은 줄(「Ownership and ACLs are not carried over」) · 막연한 요약 줄(「Improved reliability」) · 헤더 이름만 있는 목록도 아직 요구사항으로 뽑힘. 반복문으로 만든 테스트 이름(`for (const t of cases) it(t.input, …)`)은 읽지 못해 그 테스트는 이어지지 않음
+- 약한 검사(0.29.0)는 이번 변경이 더하거나 바꾼 검사에서만 찾음. 아직 못 읽는 것: 다시 쓴 스냅샷, 느슨하게 바꾼 `assert` 확인(`assert.strictEqual` → `assert.ok`), `beforeEach` 나 다른 파일에서 정한 가짜, 다른 파일 도우미 안의 확인(그런 검사는 「확인 줄 없음」으로 나올 수 있음). 처음 본 저장소 셋의 첫 결과에서 「catch 안에서만 확인」 셋이 모두 틀린 경고였음(handler 안의 `try`, 다시 던지는 준비 코드). 같은 판에서 그 규칙을 좁힘
 - TypeScript 타입 요구사항(「A type error when …」)은 읽지 못함. 이유 「타입 요구사항 — 읽지 못함」으로 나옴
 - 시각 차이 · 달력 비교(`isSameDay` · `getMonth() ===`) · `startOfDay` / `subHours` · `today` / `recent` 같은 이름이 아닌 다른 방법으로 쓴 시간 창
 - 오늘 것만 거른 목록으로 쓴 「하루에 한 번」(`today.length >= 1`)은 「미확인」으로 남음

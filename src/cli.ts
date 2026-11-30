@@ -28,7 +28,7 @@ function args(argv: string[]): { cmd: string; opts: Record<string, string> } {
   return { cmd, opts };
 }
 
-const HELP_EN = `VerifyLens — your code never leaves this machine (no network use)
+const HELP_EN = `VerifyLens — your code never leaves this machine (only ci --pr reads the PR text, with your own gh)
 
   node src/cli.ts demo [--out dir] [--open] [--lang en|ko]
       Builds a report from the sample (a made-up login-lockout case). --open opens it in the browser.
@@ -50,10 +50,17 @@ const HELP_EN = `VerifyLens — your code never leaves this machine (no network 
       --hook claude|cursor runs as an AI agent's stop hook: reads the hook's JSON on stdin, checks only
       when code has uncommitted changes, and asks the agent once to fix a Different or Failed requirement.
 
+  node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements file]
+      Checks one pull request, private ones too. The requirements come from the PR text and the issues it
+      closes, read with your own gh (only the text). The code is read from this machine's git, so check out
+      the PR first (gh pr checkout 123). --run-tests runs your tests here (Vitest, Jest, node:test, or
+      --test-command "…") and uses the results. Weak tests in the PR (no check, a fixed value, an unawaited
+      check, a loosened or skipped test) are listed too.
+
   node src/cli.ts check   (engine check: prints the sample result as text)
 `;
 
-const HELP = `VerifyLens — 코드는 이 PC 밖으로 나가지 않습니다 (네트워크 사용 없음)
+const HELP = `VerifyLens — 코드는 이 PC 밖으로 나가지 않습니다 (ci --pr 만 내 gh 로 PR 글을 읽음)
 
   node src/cli.ts demo [--out 폴더] [--open]
       샘플(로그인 잠금 가상 사례)로 리포트를 만듭니다. --open 은 컨셉 시연을 브라우저로 엽니다.
@@ -73,6 +80,12 @@ const HELP = `VerifyLens — 코드는 이 PC 밖으로 나가지 않습니다 (
       커밋한 것 · 커밋 전 수정 · 새 파일. git 훅용.
       --hook claude|cursor 는 AI 에이전트가 멈출 때 도는 훅용: 표준 입력의 훅 JSON 을 읽고, 커밋 전 코드 변경이 있을 때만
       검사해 「다름」 · 「실패」가 있으면 에이전트에게 한 번 고치라고 돌려보낸다.
+
+  node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements 파일]
+      PR 하나를 확인합니다(비공개 저장소도). 요구사항은 PR 글과 그 PR 이 닫는 이슈에서 뽑고, 글만 내 gh 로 읽습니다.
+      코드는 이 PC 의 git 에서 읽으므로 먼저 PR 을 꺼내 두세요(gh pr checkout 123). --run-tests 는 여기서 테스트를
+      돌려(Vitest · Jest · node:test, 또는 --test-command "…") 결과를 씁니다. PR 의 약한 검사(확인 줄 없음 · 고정 값 ·
+      기다리지 않는 확인 · 느슨하게 바꾼 검사 · 건너뛴 검사)도 함께 보여 줍니다.
 
   node src/cli.ts check   (엔진 점검: 샘플 결과를 표로 출력)
 `;

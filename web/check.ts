@@ -4,6 +4,7 @@ import { analyzeFiles, evaluate } from '../src/engine.ts';
 import { parseRequirements } from '../src/requirements.ts';
 import { undecidedReasons } from '../src/summary.ts';
 import { undecidedAction, undecidedLabel } from '../src/numeric.ts';
+import { CANT_FAIL, weakLabel, weakWhy } from '../src/weaktests.ts';
 import type { Overall } from '../src/types.ts';
 import { allLenses, attemptDots, attemptLines, chainSteps, setLang, treeModel, verifiedLine, wOverall, type ChainStep, type Lang } from '../vscode/src/model.ts';
 
@@ -49,7 +50,12 @@ export type TryRow = {
   look: { inChange: boolean; tests: string[]; more: number } | null;
 };
 export type TryNote = { file: string; line: number; endLine: number; reqId: string; overall: Overall; severity: 'ok' | 'warn' | 'info'; head: string; note: string };
-export type TryResult = { headline: string; rows: TryRow[]; notes: TryNote[]; requirementLines: string[] };
+/**
+ * 이번 변경에서 더하거나 바꾼 검사 가운데 약한 것 (0.29.0, PR 주소로 볼 때).
+ * checksNothing: 통과해도 결과를 확인하지 못하는 꼴 (확인 줄 없음 · 상수 · 괄호 없음 · 가짜 값 그대로 · 기다리지 않음)
+ */
+export type TryWeak = { file: string; line: number; test: string; kind: string; label: string; why: string; code: string; detail: string; checksNothing: boolean; removed: boolean };
+export type TryResult = { headline: string; rows: TryRow[]; notes: TryNote[]; requirementLines: string[]; weak: TryWeak[] };
 
 /**
  * 「- R1: 문장」 형식이 아닌 줄도 받는다. 빈 줄과 # 으로 시작하는 줄은 건너뛰고,
@@ -119,6 +125,20 @@ export function runCheck(input: TryInput): TryResult {
       })(),
     };
   });
-  const notes = allLenses(report).map((l) => ({ file: l.file, line: l.line, endLine: l.endLine, reqId: l.reqId, overall: l.overall, severity: l.severity, head: l.head, note: l.note }));
-  return { headline: reqs.length ? verifiedLine(report, input.lang) : '', rows, notes, requirementLines };
+  const notes: TryNote[] = allLenses(report).map((l) => ({ file: l.file, line: l.line, endLine: l.endLine, reqId: l.reqId, overall: l.overall, severity: l.severity, head: l.head, note: l.note }));
+  const weak: TryWeak[] = (set.weakTests ?? []).map((w) => ({
+    file: w.file,
+    line: w.line,
+    test: w.full,
+    kind: w.kind,
+    label: weakLabel(w.kind, input.lang),
+    why: weakWhy(w.kind, input.lang),
+    code: w.code ?? '',
+    detail: w.detail ?? '',
+    checksNothing: CANT_FAIL.has(w.kind),
+    removed: w.kind === 'removed',
+  }));
+  // 코드 칸에서 그 검사 줄을 열 수 있게, 지우지 않은 약한 검사는 줄 메모로도 둔다
+  for (const w of weak) if (!w.removed && w.file in files) notes.push({ file: w.file, line: w.line, endLine: w.line, reqId: '', overall: '미확인', severity: 'warn', head: w.label, note: w.why });
+  return { headline: reqs.length ? verifiedLine(report, input.lang) : '', rows, notes, requirementLines, weak };
 }

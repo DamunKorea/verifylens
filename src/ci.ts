@@ -13,8 +13,9 @@
 //   작업 폴더를 볼 때 --junit 을 주면, 실패한 검사 이름을 git 폴더 안(.git/verifylens-failed-tests.json)에 적어 둔다.
 //   코드가 바뀐 뒤 새 결과에 그 검사가 없거나(일부만 돌림) 결과가 코드보다 오래됐으면 「다시 돌리지 않음」으로 알리고,
 //   훅에서는 에이전트에게 한 번 그 검사를 다시 돌리라고 돌려보낸다. 통과하면 목록에서 지운다.
-import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { analyzeResult, evaluate } from './engine.ts';
 import { git, mergeBase, topLevel as gitTopLevel, uncommittedFiles, worktreeChangedFiles } from './git.ts';
 import { parseRequirements } from './requirements.ts';
@@ -22,10 +23,11 @@ import { parseTestReport } from './tests.ts';
 import { testPointsLine } from './testpoints.ts';
 import { undecidedReasons } from './summary.ts';
 import { undecidedLabel } from './numeric.ts';
-import { L, wOverall } from './i18n.ts';
-import type { Overall, Report, ReqSummary, TestCase, TestEdit } from './types.ts';
-import { allLenses, chainSteps, chainText, changedTestLine, changedTests, prSummary, summaryLine } from '../vscode/src/model.ts';
-import type { Lens } from '../vscode/src/model.ts';
+import { L, getLang, wOverall } from './i18n.ts';
+import { CANT_FAIL, weakLine } from './weaktests.ts';
+import type { Overall, Report, ReqSummary, Requirement, ResultSet, TestCase, TestEdit, WeakTest } from './types.ts';
+import { allLenses, chainSteps, chainText, changedTestLine, changedTests, detectTestPlan, fetchPr, ghError, ghRunner, prSummary, requirementsFrom, summaryLine } from '../vscode/src/model.ts';
+import type { GhRun, Lens, SourceText } from '../vscode/src/model.ts';
 
 const FAIL_WORDS: Record<string, Overall> = { different: '다름', failed: '실패', unverified: '미확인' };
 const CODE_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/;
@@ -157,6 +159,19 @@ function editedMessage(items: { s: ReqSummary; e: TestEdit }[]): string {
   ].join('\n');
 }
 
+/** 에이전트를 돌려보낼 약한 검사: 결과를 확인하지 않는 것 · catch 안에서만 확인 · 느슨하게 · 뒤집음 · 건너뜀 (지운 검사 · 가짜로 바꾼 파일은 사람이 볼 곳으로만) */
+const AGENT_WEAK = (w: WeakTest) => CANT_FAIL.has(w.kind) || w.kind === 'catch-only' || w.kind === 'loosened' || w.kind === 'flipped' || w.kind === 'skipped';
+function weakMessage(items: WeakTest[]): string {
+  return [
+    L('VerifyLens: 이번 변경의 검사 가운데 결과를 확인하지 않거나 약해진 것이 있습니다. 통과해도 요구사항을 확인했다는 뜻이 아닙니다.', 'VerifyLens: some tests in this change check no result, or were weakened. Passing them does not show the requirements are met.'),
+    ...items.slice(0, 10).map((w) => `- ${weakLine(w, getLang())}${w.code ? `\n    ${w.code}` : ''}`),
+    L(
+      '각 검사가 요구사항이 말하는 결과를 기대값으로 확인하게 고쳐 주세요(await 를 붙이고, 고정 값이나 방금 정한 가짜 값이 아니라 실제 코드의 결과를). 요구사항이 바뀐 것이라면 검사를 약하게 하기 전에 사용자에게 물어보세요.',
+      'Make each test check the result the requirement states as its expected value (await async checks, and check the real code’s result, not a fixed value or the value just given to a mock). If the requirement itself changed, ask the user before weakening a test.',
+    ),
+  ].join('\n');
+}
+
 /** 전에 실패한 검사를 적어 두는 파일 (git 폴더 안이라 커밋되지 않는다) */
 function failedStatePath(repo: string): string {
   return resolve(repo, git(repo, ['rev-parse', '--git-path', 'verifylens-failed-tests.json']).trim());
@@ -238,6 +253,11 @@ function check(opts: Record<string, string>, hook: Hook | undefined, input: Reco
   const dir = resolve(opts.repo ?? hookDir(hook, input) ?? '.');
   const reqFile = resolve(dir, opts.requirements ?? '.verifylens/requirements.md');
   const failOn = parseFailOn(opts['fail-on']);
+  if (opts.pr !== undefined) {
+    if (hook) throw new UsageError(L('--pr 은 --hook 과 함께 쓸 수 없습니다.', '--pr cannot be used with --hook.'));
+    if (opts.pr === 'true') throw new UsageError(L('--pr 에 PR 번호나 주소를 주세요. 예: --pr 123', 'Give --pr a pull request number or URL, for example --pr 123.'));
+    return checkPr(opts, dir, failOn, io);
+  }
   if (!existsSync(reqFile)) {
     // 훅을 사용자 설정에 넣으면 요구사항 파일이 없는 프로젝트에서도 돈다. 그때는 조용히 지나간다.
     if (hook) {
@@ -279,6 +299,111 @@ function check(opts: Record<string, string>, hook: Hook | undefined, input: Reco
   const report = evaluate([set], reqs, repo, base);
   // 실패했던 검사를 다시 돌렸는가 (작업 폴더 · 훅에서 테스트 결과 파일을 줄 때만)
   const rerun = worktree && opts.junit ? checkRerun(failedStatePath(repo), junit ? set.tests : null, staleFailed) : { notRun: [], passedNow: [] };
+  return finish({ opts, hook, input, io, say, pass, dir, repo, base, head, worktree, failOn, set, report, rerun, reqPath: slash(relative(dir, reqFile)) });
+}
+
+/**
+ * 비공개 저장소의 PR 도 번호 한 줄로 (0.29.0, X 의견 「다음 Claude Code PR 에 써 보겠다」 — 체험 페이지는 공개 PR 만 읽는다).
+ * PR 글과 PR 이 닫는 이슈의 글은 사용자 자신의 gh 로 읽고(요구사항만), 코드는 이 PC 의 git 에서 읽는다. 코드는 밖으로 나가지 않는다.
+ * PR 의 마지막 커밋이 이 PC 에 있어야 한다(gh pr checkout). --run-tests 면 그 PR 을 꺼내 둔 작업 폴더에서 테스트를 돌려 결과를 쓴다.
+ */
+function checkPr(opts: Record<string, string>, dir: string, failOn: Set<Overall>, io: CiIO): number {
+  const say = io.out;
+  const repo = topLevel(dir);
+  // --gh 에 .mjs · .js 파일을 주면 node 로 돌린다 (시험에서 가짜 gh 를 쓰려고)
+  const run: GhRun = opts.gh && /\.m?js$/.test(opts.gh) ? (args) => execFileSync(process.execPath, [opts.gh, ...args], { cwd: repo, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }) : ghRunner(repo, opts.gh ?? 'gh');
+  const ref = opts.pr;
+  type Meta = { number: number; title: string; url: string; baseRefName: string; headRefOid: string };
+  let meta: Meta;
+  let sources: SourceText[];
+  try {
+    meta = JSON.parse(run(['pr', 'view', ref, '--json', 'number,title,url,baseRefName,headRefOid'])) as Meta;
+    sources = fetchPr(run, ref);
+  } catch (e) {
+    throw new UsageError(ghError(e));
+  }
+  // 요구사항: --requirements 를 주면 그 파일, 아니면 PR 글과 PR 이 닫는 이슈에서 뽑는다 (체험 페이지 · VS Code 의 PR 가져오기와 같은 규칙)
+  let reqs: Requirement[];
+  let reqPath: string;
+  if (opts.requirements) {
+    const file = resolve(dir, opts.requirements);
+    if (!existsSync(file)) throw new UsageError(L(`요구사항 파일이 없습니다: ${file}`, `The requirements file does not exist: ${file}`));
+    reqs = parseRequirements(readFileSync(file, 'utf8'));
+    reqPath = slash(relative(dir, file));
+  } else {
+    const found = requirementsFrom(sources);
+    reqs = parseRequirements(found.requirements.map((r, i) => `- R${i + 1}: ${r}`).join('\n'));
+    reqPath = `PR #${meta.number}`;
+    say(L(`PR #${meta.number} · ${meta.title}`, `PR #${meta.number} · ${meta.title}`));
+    say(
+      L(
+        `요구사항 ${reqs.length}개를 ${found.sources.join(' · ') || 'PR 글'}에서 뽑았습니다 (gh 로 글만 읽음, 코드는 이 PC 밖으로 나가지 않음).`,
+        `${reqs.length} requirement(s) taken from ${found.sources.join(', ') || 'the PR text'} (only the text is read with your gh; your code does not leave this machine).`,
+      ),
+    );
+  }
+  if (!reqs.length)
+    throw new UsageError(
+      L(
+        `PR #${meta.number} 의 글과 그 PR 이 닫는 이슈에서 요구사항을 찾지 못했습니다. .verifylens/requirements.md 에 적고 --requirements 로 주세요.`,
+        `No requirements were found in the text of PR #${meta.number} or the issues it closes. Write them in .verifylens/requirements.md and pass --requirements.`,
+      ),
+    );
+  // 비교 기준: PR 의 기준 브랜치 (origin/… 이 먼저)
+  const base = opts.base ?? [`origin/${meta.baseRefName}`, meta.baseRefName].find((r) => refExists(repo, r));
+  if (!base || !refExists(repo, base))
+    throw new UsageError(L(`PR 의 기준 브랜치를 이 PC 에서 찾지 못했습니다: ${meta.baseRefName}. 먼저 git fetch origin ${meta.baseRefName} 을 해 주세요.`, `The pull request’s base branch was not found here: ${meta.baseRefName}. Run git fetch origin ${meta.baseRefName} first.`));
+  // PR 의 마지막 커밋이 이 PC 에 있어야 그 코드를 읽는다
+  const head = meta.headRefOid;
+  if (!refExists(repo, head)) throw new UsageError(L(`PR 의 마지막 커밋이 이 PC 에 없습니다. 먼저 gh pr checkout ${meta.number} 을 해 주세요.`, `The pull request’s latest commit is not on this machine. Run gh pr checkout ${meta.number} first.`));
+  const onHead = git(repo, ['rev-parse', 'HEAD']).trim() === head;
+  let junit = opts.junit ? resolve(dir, opts.junit) : undefined;
+  if (opts['run-tests'] === 'true') {
+    if (!onHead) throw new UsageError(L(`--run-tests 는 꺼내 둔 코드에서 테스트를 돌립니다. 먼저 gh pr checkout ${meta.number} 을 해 주세요.`, `--run-tests runs your tests on the checked-out code. Run gh pr checkout ${meta.number} first.`));
+    const plan = detectTestPlan(repo, opts['test-command'] ?? '');
+    if (!plan) throw new UsageError(L('테스트를 돌리는 방법을 알아내지 못했습니다 (Vitest · Jest · node:test 를 찾습니다). --test-command 로 정해 주세요. ${report} 는 결과 파일 경로로 바뀝니다.', 'Could not tell how to run your tests (it looks for Vitest, Jest and node:test). Set one with --test-command; ${report} is replaced with the report path.'));
+    say(L(`테스트를 돌립니다 (${plan.framework}): ${plan.command}`, `Running your tests (${plan.framework}): ${plan.command}`));
+    // 테스트가 실패해도(종료 코드 1) 결과 파일은 읽는다. 테스트의 출력은 사람이 보게 표준 오류로.
+    // 결과 파일의 폴더를 먼저 만들고, 지난 결과는 지운다(이번에 돌린 것만 쓰게). node:test 안에서 부를 때의 표시(NODE_TEST_CONTEXT)는 넘기지 않는다
+    mkdirSync(dirname(plan.report), { recursive: true });
+    rmSync(plan.report, { force: true });
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    spawnSync(plan.command, { cwd: repo, shell: true, stdio: ['ignore', 2, 2], windowsHide: true, env });
+    junit = plan.report;
+  } else if (junit && !onHead) say(L(`지금 꺼내 둔 코드가 PR 의 마지막 커밋이 아닙니다. 테스트 결과가 PR 의 코드와 다를 수 있습니다.`, 'The checked-out code is not the pull request’s latest commit, so the test report may not match its code.'));
+  if (junit && !existsSync(junit)) {
+    say(L(`테스트 결과 파일이 없어 검사 없이 판단합니다: ${junit}`, `The test report was not found, so tests are not used: ${junit}`));
+    junit = undefined;
+  }
+  if (!junit) say(L('테스트 결과 없이 판단합니다. --run-tests 를 붙이면 이 PC 에서 테스트를 돌려 결과를 씁니다.', 'Judging without test results. Add --run-tests to run your tests on this machine and use the results.'));
+  const set = analyzeResult({ key: 'A', repo, base, ref: head, junit, prScope: true });
+  const report = evaluate([set], reqs, repo, base);
+  return finish({ opts, hook: undefined, input: {}, io, say, pass: () => 0, dir, repo, base, head: `PR #${meta.number}`, worktree: false, failOn, set, report, rerun: { notRun: [], passedNow: [] }, reqPath });
+}
+
+type Finish = {
+  opts: Record<string, string>;
+  hook: Hook | undefined;
+  input: Record<string, unknown>;
+  io: CiIO;
+  say: (s: string) => void;
+  pass: () => number;
+  dir: string;
+  repo: string;
+  base: string;
+  head: string;
+  worktree: boolean;
+  failOn: Set<Overall>;
+  set: ResultSet;
+  report: Report;
+  rerun: RerunCheck;
+  reqPath: string;
+};
+
+/** 결과를 알리고 종료 코드를 정한다 (CI · 작업 폴더 · 훅 · --pr 이 같이 쓴다) */
+function finish(f: Finish): number {
+  const { opts, hook, input, io, say, pass, dir, repo, base, head, worktree, failOn, set, report, rerun } = f;
   if (rerun.notRun.length) say(rerunMessage(rerun.notRun));
   if (rerun.passedNow.length) say(L(`전에 실패한 검사가 이제 통과합니다: ${quoteList(rerun.passedNow)}`, `Tests that failed before pass now: ${quoteList(rerun.passedNow)}`));
   if (!set.analyses.length) {
@@ -318,10 +443,23 @@ function check(opts: Record<string, string>, hook: Hook | undefined, input: Reco
     const message = [s.req.text, why(s), reasons.join(', '), chain].filter(Boolean).join(' — ');
     io.out(`::${level} ${where}title=${escProp(title)}::${escData(message)}`);
   }
+  // 이번 변경의 약한 검사 (요구사항에 이어졌든 아니든, 0.29.0)
+  const weak = set.weakTests ?? [];
+  if (!hook && weak.length) {
+    say(`\n${L(`이번 변경의 약한 검사 ${weak.length}개 (규칙으로 찾음, 판정 아님)`, `Weak tests in this change: ${weak.length} (found by rules, not a verdict)`)}`);
+    for (const w of weak.slice(0, 20)) say(`  ⚠ ${weakLine(w, getLang())}${w.code ? `\n      ${w.code}` : ''}`);
+    if (weak.length > 20) say(`  … ${weak.length - 20}`);
+    if (github) {
+      for (const w of weak) {
+        const at = w.kind === 'removed' ? '' : `file=${escProp(slash(relative(workspace, join(repo, w.file))))},line=${w.line},`;
+        io.out(`::warning ${at}title=${escProp(`VerifyLens · ${L('약한 검사', 'weak test')}`)}::${escData(weakLine(w, getLang()))}`);
+      }
+    }
+  }
   const blocking = report.summaries.filter((s) => failOn.has(s.overall));
   // 검사가 실패하면, 에이전트 훅이 돌려주는 것과 같은 「고칠 것」을 로그와 작업 요약에도 남긴다.
   // 실패한 PR 검사를 읽고 고치는 사람 · AI 도구(Claude Code 의 /ship 처럼)가 같은 안내를 받게 (0.27.0 다음)
-  const fixGuide = blocking.length && !hook ? agentMessage(blocking, why, lenses, slash(relative(dir, reqFile)), report) : '';
+  const fixGuide = blocking.length && !hook ? agentMessage(blocking, why, lenses, f.reqPath, report) : '';
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (summaryFile && !hook) {
     const guide = fixGuide ? `\n### ${L('고칠 것', 'What to fix')}\n\n\`\`\`text\n${fixGuide.replace(/```/g, "'''")}\n\`\`\`\n` : '';
@@ -340,12 +478,14 @@ function check(opts: Record<string, string>, hook: Hook | undefined, input: Reco
   }
   // 이번 변경에서 요구사항의 검사를 바꾸거나 지운 것 (막는 요구사항에 든 것은 그 사슬 줄에 이미 나온다)
   const edited = report.summaries.filter((s) => !blocking.includes(s)).flatMap((s) => changedTests(report, s.req.id).map(({ e }) => ({ s, e })));
-  // 어긋난 요구사항도, 다시 돌리지 않은 실패 검사도, 바뀐 검사도 없으면 통과
-  if (!blocking.length && !rerun.notRun.length && !edited.length) return pass();
+  // 어긋난 요구사항도, 다시 돌리지 않은 실패 검사도, 바뀐 검사도, 약한 검사도 없으면 통과
+  const weakForAgent = weak.filter(AGENT_WEAK);
+  if (!blocking.length && !rerun.notRun.length && !edited.length && !weakForAgent.length) return pass();
   const message = [
-    blocking.length ? agentMessage(blocking, why, lenses, slash(relative(dir, reqFile)), report) : '',
+    blocking.length ? agentMessage(blocking, why, lenses, f.reqPath, report) : '',
     rerun.notRun.length ? rerunMessage(rerun.notRun) : '',
     edited.length ? editedMessage(edited) : '',
+    weakForAgent.length ? weakMessage(weakForAgent) : '',
   ]
     .filter(Boolean)
     .join('\n\n');

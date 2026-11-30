@@ -17,7 +17,8 @@ import { L, getLang, setLabel, testCell, testPhraseFor, wOverall } from '../../s
 import { boundaryLine, boundaryShort, checkWord, pick, undecidedAction, undecidedLabel } from '../../src/numeric.ts';
 import { testPointsLine } from '../../src/testpoints.ts';
 import { editText, suspicious } from '../../src/testedits.ts';
-import type { TestEdit } from '../../src/types.ts';
+import { CANT_FAIL, weakLabel, weakWhy } from '../../src/weaktests.ts';
+import type { TestEdit, WeakTest } from '../../src/types.ts';
 
 /** 이 요구사항의 검사 가운데 이번 변경에서 바꾸거나(값 · 확인 줄) 지우거나 건너뛰게 한 것 (결과마다) */
 export function changedTests(report: Report, reqId: string): { set: ResultSet; e: TestEdit }[] {
@@ -793,6 +794,8 @@ const TXT = {
     edited: (n: number) => `이번 변경에서 바뀐 검사 ${n}개 — 통과가 이 변경 덕일 수 있음`,
     editedHint: '검사가 코드가 아니라 요구사항을 확인하는지 볼 것. 요구사항이 바뀐 것이면 요구사항 파일도 같이 고칠 것.',
     editedCell: '검사 바뀜',
+    weak: (n: number) => `이번 변경의 약한 검사 ${n}개 — 결과를 확인하지 않거나 이번 변경에서 약해짐`,
+    weakHint: '규칙으로 찾은 것이고 코드에 대한 판정은 아닙니다. 결과를 확인하지 않는 검사가 요구사항에 이어져 있으면 그 요구사항은 「확인됨」이 되지 않습니다.',
     passOffLine: '검사가 통과했지만, 조건 값에서 계산한 동작 시점이 요구사항과 다름 — 검사가 요구사항과 같은 횟수를 확인하는지 볼 것',
     fix: (n: number) => `고쳐야 할 것 ${n}개 (다름 · 실패)`,
     none: '다름 · 실패인 요구사항이 없습니다.',
@@ -830,6 +833,8 @@ const TXT = {
     edited: (n: number) => `Tests changed in this change: ${n} — they may pass because of the change`,
     editedHint: 'Check that each test still checks the requirement, not the code. If the requirement itself changed, update the requirements file too.',
     editedCell: 'test changed',
+    weak: (n: number) => `Weak tests in this change: ${n} — they check no result, or this change weakened them`,
+    weakHint: 'Found by rules; not a verdict on the code. A requirement linked only to tests that check no result is not counted as Verified.',
     passOffLine: 'the linked test passes, but the attempt computed from the condition differs from the requirement — check that the test exercises the same count as the requirement',
     fix: (n: number) => `Needs a fix: ${n} (Different or Failed)`,
     none: 'No requirement is Different or Failed.',
@@ -960,6 +965,15 @@ export function prSummary(r: Run, judgments: Record<string, Judgment> = {}, opts
     out.push(`**${t.none}**`);
   }
   if (edited.length) out.push('', `### ⚠️ ${t.edited(edited.length)}`, '', ...edited, '', t.editedHint);
+  // 이번 변경의 약한 검사 (요구사항에 이어졌든 아니든, 0.29.0): 결과를 확인하지 않는 것을 먼저
+  const weak = report.sets
+    .flatMap((set) => (set.weakTests ?? []).map((w) => ({ set, w })))
+    .sort((a, b) => Number(CANT_FAIL.has(b.w.kind)) - Number(CANT_FAIL.has(a.w.kind)));
+  if (weak.length) {
+    const line = ({ set, w }: { set: ResultSet; w: WeakTest }) =>
+      `- ${two ? `${set.key} · ` : ''}\`${w.file}:${w.line}\`${w.full ? ` \`${w.full.replace(/`/g, "'")}\`` : ''} — **${weakLabel(w.kind, lang)}**: ${weakWhy(w.kind, lang)}${w.detail && (w.kind === 'loosened' || w.kind === 'flipped') ? ` (\`${w.detail.replace(/`/g, "'")}\`)` : w.code ? ` — \`${w.code.replace(/`/g, "'")}\`` : ''}`;
+    out.push('', `### ⚠️ ${t.weak(weak.length)}`, '', ...weak.slice(0, 15).map(line), ...(weak.length > 15 ? [`- … ${weak.length - 15}`] : []), '', t.weakHint);
+  }
   // <details> 안의 마크다운은 <summary> 뒤에 빈 줄이 있어야 표 · 목록으로 보인다
   if (look.length || lookChains.length) out.push('', '<details>', `<summary>${t.look(lookIds.join(', '), look.length)}</summary>`, '', ...look, ...(lookChains.length ? ['', `**${t.chain}**`, '', ...lookChains.slice(0, -1)] : []), '', '</details>');
   if (otherRows.length) {

@@ -106,6 +106,11 @@ const T: Record<string, { en: string; ko: string }> = {
   lookLine: { en: 'Line this PR changed', ko: '이 PR 이 바꾼 줄' },
   lookTests: { en: 'Tests this PR added', ko: '이 PR 이 더한 검사' },
   lookMore: { en: 'more', ko: '개 더' },
+  weakHead: { en: 'Weak tests in this pull request', ko: '이 PR 의 약한 검사' },
+  weakSub: {
+    en: 'Tests this pull request added or changed that check no result, or that it weakened. Found by rules, not a verdict on the code.',
+    ko: '이 PR 이 더하거나 바꾼 검사 가운데 결과를 확인하지 않는 것, 또는 이 PR 이 약하게 만든 것. 규칙으로 찾았고, 코드에 대한 판정은 아닙니다.',
+  },
   nextTitle: { en: 'Use it on your own repository', ko: '내 저장소에서 쓰기' },
   nextBody: {
     en: `The extension checks your whole working tree against the base branch and reads your real test reports: <a href="${LINKS.vscode}">VS Code</a> · <a href="${LINKS.openvsx}">Cursor (Open VSX)</a> · <a href="${LINKS.jetbrains}">JetBrains (preview)</a> · <a href="${LINKS.github}">GitHub</a>`,
@@ -139,6 +144,7 @@ const statusEl = $('status');
 const headlineEl = $('headline');
 const cardsEl = $('cards');
 const codewrapEl = $('codewrap');
+const weakboxEl = $('weakbox');
 const codecapEl = $('codecap');
 const codeviewEl = $('codeview');
 const testsNoteEl = $('tests-note');
@@ -429,11 +435,13 @@ function run(compare = false) {
     lastRows = [];
     cardsEl.replaceChildren();
     codewrapEl.hidden = true;
+    weakboxEl.hidden = true;
     headlineEl.textContent = '';
     showJump('');
     statusEl.textContent = T.error[lang] + (e instanceof Error ? e.message : String(e));
     return;
   }
+  renderWeak(res);
   statusEl.textContent = '';
   changesInView?.disconnect();
   const previous = new Map((compare ? lastRows : []).map(row => [row.id, row]));
@@ -445,7 +453,8 @@ function run(compare = false) {
   if (!res.rows.length) {
     headlineEl.textContent = '';
     cardsEl.replaceChildren(el('p', 'empty', T.noReqs[lang]));
-    codewrapEl.hidden = true;
+    if (res.weak.length) renderCode(res);
+    else codewrapEl.hidden = true;
     return;
   }
   headlineEl.textContent = res.headline;
@@ -518,6 +527,43 @@ function run(compare = false) {
     }),
   );
   renderCode(res);
+}
+
+/**
+ * 이 PR 이 더하거나 바꾼 검사 가운데 약한 것 (0.29.0). 결과를 확인하지 않는 검사를 먼저, 그 줄의 글과 함께.
+ * 줄을 누르면 아래 코드 칸에서 그 검사 줄을 연다. 지운 검사는 줄이 없으므로 이름만.
+ */
+function renderWeak(res: TryResult) {
+  if (!res.weak.length) {
+    weakboxEl.hidden = true;
+    weakboxEl.replaceChildren();
+    return;
+  }
+  const list = el('ol');
+  const items = [...res.weak].sort((a, b) => Number(b.checksNothing) - Number(a.checksNothing));
+  for (const w of items.slice(0, 8)) {
+    const li = el('li');
+    li.append(el('span', `weak-kind${w.checksNothing ? '' : ' soft'}`, w.label));
+    if (w.test) li.append(el('span', 'weak-name', `"${w.test}"`));
+    if (!w.removed && w.file in prFiles) {
+      const go = el('button', 'view-line', `${w.file}:${w.line}`);
+      go.type = 'button';
+      go.addEventListener('click', () => jump(w.line, w.file));
+      li.append(document.createTextNode(' · '), go);
+    } else li.append(document.createTextNode(` · ${w.file}`));
+    if (w.code) li.append(el('code', 'weak-code', w.code));
+    else if (w.detail) li.append(el('code', 'weak-code', w.detail));
+    li.append(el('span', 'weak-why', w.why + (w.detail && w.code ? ` (${w.detail})` : '')));
+    list.append(li);
+  }
+  const more = res.weak.length - Math.min(8, res.weak.length);
+  weakboxEl.replaceChildren(
+    el('p', 'weak-head', `⚠ ${T.weakHead[lang]} · ${res.weak.length}`),
+    el('p', 'weak-sub', T.weakSub[lang]),
+    list,
+    ...(more ? [el('p', 'weak-why', lang === 'ko' ? `… ${more}개 더` : `… ${more} more`)] : []),
+  );
+  weakboxEl.hidden = false;
 }
 
 // 결과 칸이 화면에 보이면 막대를 숨긴다 (좁은 화면에서만 보이는 막대다)

@@ -94,6 +94,16 @@ textarea:focus, input:focus, select:focus, button:focus-visible { outline: 2px s
 .look ul { margin: 2px 0 0; padding-left: 16px; }
 .look-test { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
 .look-more { color: var(--muted); }
+.weakbox { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--vl-miss); border-radius: 10px; background: var(--surface); font-size: 13px; }
+.weak-head { margin: 0 0 2px; font-weight: 700; }
+.weak-sub { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.weakbox ol { margin: 0; padding-left: 20px; }
+.weakbox ol > li + li { margin-top: 8px; }
+.weak-kind { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--vl-miss-bg); color: var(--vl-miss); margin-right: 6px; white-space: nowrap; }
+.weak-kind.soft { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+.weak-name { overflow-wrap: anywhere; }
+.weak-code { display: block; margin: 3px 0 2px; padding: 3px 6px; border-radius: 6px; background: var(--vl-miss-bg); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.weak-why { color: var(--muted); }
 .report { margin-top: 8px; font-size: 12.5px; }
 .report-btn { border: 0; padding: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .report-btn:hover { color: var(--accent); }
@@ -195,6 +205,7 @@ footer ul { margin: 6px 0 0; padding-left: 18px; }
       <div class="result" aria-live="polite">
         <p class="status" id="status"></p>
         <p class="headline" id="headline"></p>
+        <div class="weakbox" id="weakbox" hidden></div>
         <div class="cards" id="cards"></div>
         <div class="codewrap" id="codewrap" hidden>
           <div class="cap" id="codecap"></div>

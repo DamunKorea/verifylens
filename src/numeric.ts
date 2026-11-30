@@ -544,7 +544,7 @@ export function boundaryShort(b: Boundary | undefined, lang = getLang()): string
  * 「미확인」의 종류. 쓰는 사람이 왜 판단하지 못했는지와 무엇을 하면 되는지 바로 보이게 한다.
  * 숫자 조건에서 나오는 것(wording ~ conflict)과 요구사항 전체에서 나오는 것(no-evidence ~ stale)이 있다.
  */
-export type UndecidedKind = 'wording' | 'edge' | 'path' | 'unresolved' | 'missing' | 'conflict' | 'no-check' | 'state-unread' | 'no-evidence' | 'extra-condition' | 'unchecked-input' | 'no-window' | 'no-test' | 'not-run' | 'no-results' | 'stale' | 'not-behavior' | 'type-level' | 'own-test' | 'outside-change';
+export type UndecidedKind = 'wording' | 'edge' | 'path' | 'unresolved' | 'missing' | 'conflict' | 'no-check' | 'state-unread' | 'no-evidence' | 'extra-condition' | 'unchecked-input' | 'no-window' | 'no-test' | 'not-run' | 'no-results' | 'stale' | 'not-behavior' | 'type-level' | 'own-test' | 'outside-change' | 'weak-test';
 const UNDECIDED: Record<UndecidedKind, { label: Text; action: Text }> = {
   wording: {
     label: { ko: '문장에 방향 없음', en: 'wording has no direction' },
@@ -635,6 +635,14 @@ const UNDECIDED: Record<UndecidedKind, { label: Text; action: Text }> = {
     action: {
       ko: '이번 변경이 이 요구사항을 다루는지 확인한다. 이미 있던 코드가 요구사항을 지킨다면 근거 줄을 열어 직접 판단한다.',
       en: 'Check that this change covers the requirement. If existing code already does it, open the evidence line and judge it yourself.',
+    },
+  },
+  // 통과해도 아무것도 확인하지 못하는 검사 (확인 줄 없음 · 상수 확인 · 괄호 없는 확인 · 가짜 값 그대로 · 기다리지 않음), 0.29.0
+  'weak-test': {
+    label: { ko: '이어진 검사가 결과를 확인하지 않음', en: 'the linked test checks no result' },
+    action: {
+      ko: '이어진 검사가 결과를 실제로 확인하도록 고친다(아래 「약한 검사」의 줄). 요구사항이 말하는 값을 기대값으로 넣고 다시 돌린다.',
+      en: 'Make the linked test actually check the result (see the line under “Weak tests”). Use the value the requirement states as the expected value, then run it again.',
     },
   },
   'own-test': {

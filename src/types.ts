@@ -197,6 +197,28 @@ export type TestEdit = {
   /** 검사 자체가 아니라 그것이 가져오는 도우미 · 준비 파일이 바뀐 경우 그 파일 */
   via?: string;
 };
+/**
+ * 약한 검사의 꼴 (0.29.0). 앞의 다섯은 통과해도 아무것도 확인하지 못한다(판정 근거로 쓰지 않는다):
+ * no-check 확인 줄 없음 · matcher-not-called 괄호 없는 확인(expect(x).toBe;) · constant 상수 확인(expect(true).toBe(true)) ·
+ * mock-echo 방금 정한 가짜 값을 그대로 확인 · not-awaited 기다리지 않는 비동기 확인(expect(p).resolves …).
+ * 나머지는 약해진 것 · 볼 곳: catch-only catch 안에서만 확인 · mocks-subject 검사하는 파일 자체를 가짜로 바꿈 ·
+ * loosened 확인을 느슨하게(toBe → toBeGreaterThanOrEqual) · flipped 확인을 뒤집음(toThrow → not.toThrow) · skipped 건너뜀 · removed 지움.
+ */
+export type WeakKind = 'no-check' | 'matcher-not-called' | 'constant' | 'mock-echo' | 'not-awaited' | 'catch-only' | 'mocks-subject' | 'loosened' | 'flipped' | 'skipped' | 'removed';
+/** 이번 변경에서 더하거나 바꾼 검사 가운데 약한 것 하나 */
+export type WeakTest = {
+  file: string;
+  /** 짚은 줄 (지운 검사면 기준 커밋의 줄) */
+  line: number;
+  /** describe 이름까지 붙인 검사 이름 (파일 전체에 걸린 것이면 빈 글) */
+  full: string;
+  title: string;
+  kind: WeakKind;
+  /** 짚은 줄의 글 (보여 주기용, 짧게) */
+  code?: string;
+  /** 바뀐 확인 (toBe(0) → toBeGreaterThanOrEqual(0)) */
+  detail?: string;
+};
 /** 이번 변경에서 새로 더한 검사 하나와 그 검사 파일이 가져오는 상대 경로 */
 export type AddedTest = { file: string; full: string; title: string; imports: string[] };
 export type ReqResult = {
@@ -216,6 +238,10 @@ export type ReqResult = {
    * 판정에는 쓰지 않는다. 이름은 많아야 셋, total 은 그런 검사의 수 (PR 주소로 볼 때만)
    */
   lookTests?: { names: string[]; total: number };
+  /** 이어진 검사 가운데 이번 변경에서 약해졌거나 아무것도 확인하지 못하는 것 (0.29.0) */
+  weak?: WeakTest[];
+  /** 통과한 이어진 검사가 모두 「통과해도 아무것도 확인하지 못하는」 것이다. 「확인됨」이라 하지 않는다 (0.29.0) */
+  cantFail?: boolean;
 };
 
 export type ResultSet = {
@@ -234,6 +260,8 @@ export type ResultSet = {
   testEdits?: TestEdit[];
   /** 이번 변경에서 새로 더한 검사 (이름으로 이어지는 검사가 없을 때, 근거 파일과 짝인 검사 파일의 것을 잇는다) */
   addedTests?: AddedTest[];
+  /** 이번 변경에서 더하거나 바꾼 검사 가운데 약한 것 · 약해진 것 (요구사항에 이어졌든 아니든, 0.29.0) */
+  weakTests?: WeakTest[];
   /** PR 의 바뀐 줄을 받아 그 PR 글의 요구사항을 본다 (체험 페이지의 PR 주소). 근거가 바뀐 곳 밖이면 「확인됨」이라 하지 않는다 */
   prScope?: boolean;
   perReq: Record<string, ReqResult>;
