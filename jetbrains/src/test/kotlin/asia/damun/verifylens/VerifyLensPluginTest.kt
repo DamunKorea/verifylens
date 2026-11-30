@@ -51,6 +51,8 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
             name == "testChangedTestIsShownNextToTheVerdict" -> buildEditedTestRepo(dir)
             // 이 시험은 절차 줄 · 타입 요구사항 · 이름이 다른 새 검사가 있는 저장소가 필요하다
             name == "testProcessLinesTypeRulesAndOwnTestsStayNotVerified" -> buildCouponRepo(dir)
+            // 이 시험은 결과를 확인하지 않는 새 검사가 있는 저장소가 필요하다
+            name == "testTestThatChecksNothingIsNotVerified" -> buildWeakTestRepo(dir)
             // 이 시험은 프로젝트를 이은 폴더로 연다
             name == "testProjectOpenedThroughALinkedFolderShowsMarkers" -> buildLinkedRepo(dir, practice)
             practice != null -> copyTree(Path.of(practice), dir)
@@ -587,6 +589,26 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
         assertNoKorean(panel.allTexts(), "tool window with the new reasons")
     }
 
+    fun testTestThatChecksNothingIsNotVerified() {
+        System.setProperty("verifylens.lang", "en")
+        val r = press("VerifyLens.CheckChanges")
+        r.rows.forEach { println("[VerifyLens 시험] 약한 검사 | ${it.id} ${it.overall} · ${it.reason} | ${it.summary}") }
+        // 코드는 맞고 검사도 통과하지만, 이번 변경이 더한 검사가 결과를 확인하지 않으면 확인됨이 아니다 (0.29.0 엔진)
+        assertEquals(listOf("R1" to "미확인"), r.rows.map { it.id to it.overall })
+        assertEquals("the linked test checks no result", r.rows[0].reason)
+        val note = VerifyLensLinePainter().getLineExtensions(project, file("src/auth.ts"), 2)!!.single().text.trim()
+        println("[VerifyLens 시험] 약한 검사 3번째 줄 끝 | $note")
+        assertTrue(note, note.startsWith("← R1 · Not verified") && note.endsWith("the linked test checks no result"))
+
+        val panel = VerifyLensPanel(project)
+        Disposer.register(testRootDisposable, panel)
+        val rows = panel.rowTexts()
+        rows.forEach { println("[VerifyLens 시험] 약한 검사 도구 창 | $it") }
+        assertEquals("R1  Not verified · the linked test checks no result   Lock the account after 5 consecutive failures", rows[0])
+        shot(panel, 420, 520, "tool-window-weak-test-en")
+        assertNoKorean(panel.allTexts(), "tool window with a test that checks nothing")
+    }
+
     fun testSampleHasNoChangedTests() {
         assertTrue(press("VerifyLens.CheckChanges").changedTests.isEmpty())
         assertTrue(press("VerifyLens.RunDemo").changedTests.isEmpty())
@@ -682,6 +704,37 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
         Files.writeString(dir.resolve(".verifylens/requirements.md"), "- R1: Lock the account after 5 consecutive failures | keywords: failure, lock\n")
         Files.writeString(dir.resolve("src/auth.ts"), lockoutCode("user.failures = user.failures + 1;"))
         Files.writeString(dir.resolve("test/auth.test.ts"), lockoutTest(6))
+        Files.writeString(dir.resolve(".verifylens/junit.xml"), LOCKOUT_JUNIT)
+    }
+
+    /** main 에는 실패 횟수만 세는 코드, 이번 변경은 5번째에 잠그는 줄과 확인 줄이 하나도 없는 검사를 더한다 (부르기만 하고 결과를 보지 않음). */
+    private fun buildWeakTestRepo(dir: Path) {
+        Files.createDirectories(dir.resolve("src"))
+        Files.createDirectories(dir.resolve("test"))
+        git(dir, "init", "-q", "-b", "main")
+        Files.writeString(
+            dir.resolve("src/auth.ts"),
+            listOf("export function onFailedLogin(user: { failures: number; locked: boolean }) {", "  user.failures += 1;", "}", "").joinToString("\n"),
+        )
+        git(dir, "add", "-A")
+        git(dir, "commit", "-q", "-m", "base: count failures")
+        git(dir, "checkout", "-q", "-b", "feature/lockout")
+        Files.writeString(dir.resolve("src/auth.ts"), lockoutCode("user.failures += 1;"))
+        Files.createDirectories(dir.resolve(".verifylens"))
+        Files.writeString(dir.resolve(".verifylens/requirements.md"), "- R1: Lock the account after 5 consecutive failures | keywords: failure, lock\n")
+        Files.writeString(
+            dir.resolve("test/auth.test.ts"),
+            listOf(
+                "import { test } from 'node:test';",
+                "import { onFailedLogin } from '../src/auth.ts';",
+                "",
+                "test('locks the account after 5 consecutive failures', () => {",
+                "  const user = { failures: 0, locked: false };",
+                "  for (let i = 0; i < 5; i++) onFailedLogin(user);",
+                "});",
+                "",
+            ).joinToString("\n"),
+        )
         Files.writeString(dir.resolve(".verifylens/junit.xml"), LOCKOUT_JUNIT)
     }
 
