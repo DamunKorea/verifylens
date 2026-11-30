@@ -3,6 +3,7 @@ import { getLang } from './i18n.ts';
 import { boundaryShort, boundaryLine, undecidedLabel } from './numeric.ts';
 import { undecidedReasons } from './summary.ts';
 import { editText, suspicious } from './testedits.ts';
+import { CANT_FAIL, weakLabel } from './weaktests.ts';
 import { sentencePieces } from './readout.ts';
 
 // ---------------------------------------------------------------- 근거 사슬 (보는 곳마다 같은 그림)
@@ -60,6 +61,13 @@ export function chainSteps(report: Report, reqId: string, lang: 'ko' | 'en' = ge
     testText += ` · ${editText(edited[0], lang)}${edited.length > 1 ? ` (+${edited.length - 1})` : ''}`;
     changed = rr.testStatus !== '실패';
     testTone = 'diff';
+  }
+  // 통과한 이어진 검사가 모두 결과를 확인하지 않는 꼴이면 그 통과는 근거가 아니다: 판정(미확인)과 같게 빈 칸 색으로, 까닭을 적는다
+  // (0.29.0 에서 판정만 바꾸고 사슬은 초록 「통과」로 남아 있었다 — JetBrains 세션이 찾음, 0.29.1)
+  const weak = (rr.weak ?? []).filter((w) => CANT_FAIL.has(w.kind));
+  if (rr.cantFail && weak.length) {
+    testText += ` · ${weakLabel(weak[0].kind, lang)}${weak.length > 1 ? ` (+${weak.length - 1})` : ''}`;
+    testTone = 'miss';
   }
   let act: ChainStep;
   if (b && b.attempts !== null) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.1
+
+- **The evidence chain agrees with the verdict when the linked test checks nothing.** In 0.29.0 such a requirement became Not verified, but the tests step of its chain still showed a green "passes". The step is now shown as missing (grey) and names why, for example "passes · locks the account after 5 consecutive failures · checks a constant". Found while preparing the JetBrains preview. No verdict changes.
+
 ## 0.29.0
 
 Weak tests in a change are now pointed out, and a private pull request can be checked with one line.

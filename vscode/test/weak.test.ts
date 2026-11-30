@@ -7,6 +7,7 @@ import { analyzeFiles, evaluate } from '../../src/engine.ts';
 import { parseRequirements } from '../../src/requirements.ts';
 import { setLang } from '../../src/i18n.ts';
 import { undecidedReasons } from '../../src/summary.ts';
+import { chainSteps } from '../src/model.ts';
 
 const kinds = (after: string, before: string | null = null, file = 'test/login.test.ts') => weakTests([{ file, before, after }]).map((w) => w.kind);
 const wrap = (body: string, head = "import { expect, it, vi } from 'vitest';\nimport { login } from '../src/login';\n") => `${head}\nit('locks the account after 5 failures', async () => {\n${body}\n});\n`;
@@ -106,4 +107,9 @@ test('weak tests: a requirement linked only to a test that cannot fail is not Ve
   assert.ok(undecidedReasons(weak.report, weak.s).includes('weak-test'));
   assert.equal(weak.set.weakTests?.[0]?.kind, 'constant');
   assert.equal(weak.set.perReq.R1.weak?.[0]?.kind, 'constant');
+  // 근거 사슬의 검사 칸도 판정과 같게: 초록 「통과」가 아니라 빈 칸 색 + 까닭 (0.29.1, JetBrains 세션이 찾음)
+  const step = chainSteps(weak.report, 'R1', 'en').find((x) => x.kind === 'test')!;
+  assert.equal(step.tone, 'miss');
+  assert.match(step.text, /passes · locks the account after 5 consecutive failures · checks a constant/);
+  assert.equal(chainSteps(run('  assert.equal(user.locked, true);').report, 'R1', 'en').find((x) => x.kind === 'test')!.tone, 'ok');
 });

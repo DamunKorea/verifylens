@@ -3802,6 +3802,11 @@ function chainSteps(report, reqId, lang = getLang(), setIndex = 0) {
     changed = rr.testStatus !== "\uC2E4\uD328";
     testTone = "diff";
   }
+  const weak = (rr.weak ?? []).filter((w) => CANT_FAIL.has(w.kind));
+  if (rr.cantFail && weak.length) {
+    testText += ` \xB7 ${weakLabel(weak[0].kind, lang)}${weak.length > 1 ? ` (+${weak.length - 1})` : ""}`;
+    testTone = "miss";
+  }
   let act;
   if (b && b.attempts !== null) {
     const late = b.attempts - b.required;
@@ -3835,6 +3840,7 @@ var init_evidenceSteps = __esm({
     init_numeric();
     init_summary();
     init_testedits();
+    init_weaktests();
     init_readout();
   }
 });
