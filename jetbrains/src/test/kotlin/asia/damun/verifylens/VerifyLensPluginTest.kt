@@ -605,6 +605,13 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
         val rows = panel.rowTexts()
         rows.forEach { println("[VerifyLens 시험] 약한 검사 도구 창 | $it") }
         assertEquals("R1  Not verified · the linked test checks no result   Lock the account after 5 consecutive failures", rows[0])
+        // 근거 사슬의 검사 칸도 판정과 맞다: 초록 「통과」가 아니라 회색 칸에 까닭 (0.29.1 엔진)
+        panel.selectRequirement("R1")
+        val chain = panel.chainTexts()
+        chain.forEach { println("[VerifyLens 시험] 약한 검사 근거 사슬 | $it") }
+        assertEquals("miss", r.chains["R1"]!!.single().steps[2].tone)
+        assertTrue(chain.toString(), chain.contains("? tests: passes · locks the account after 5 consecutive failures · no check"))
+        assertFalse(chain.toString(), chain.any { it.startsWith("✓ tests") })
         shot(panel, 420, 520, "tool-window-weak-test-en")
         assertNoKorean(panel.allTexts(), "tool window with a test that checks nothing")
     }
