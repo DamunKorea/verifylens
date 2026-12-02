@@ -258,11 +258,13 @@ function check(opts: Record<string, string>, hook: Hook | undefined, input: Reco
     if (opts.pr === 'true') throw new UsageError(L('--pr 에 PR 번호나 주소를 주세요. 예: --pr 123', 'Give --pr a pull request number or URL, for example --pr 123.'));
     return checkPr(opts, dir, failOn, io);
   }
+  if (opts['weak-only'] === 'true') return checkWeak(opts, hook, input, io, dir);
   if (!existsSync(reqFile)) {
-    // 훅을 사용자 설정에 넣으면 요구사항 파일이 없는 프로젝트에서도 돈다. 그때는 조용히 지나간다.
-    if (hook) {
-      say(L(`요구사항 파일이 없어 건너뜁니다: ${reqFile}`, `No requirements file, so nothing is checked: ${reqFile}`));
-      return pass();
+    // 요구사항 파일이 없으면(정해 주지 않은 기본 위치일 때) 약한 검사만 본다 — 설정 없이 바로 쓰는 입구 (0.30.0).
+    // 훅을 사용자 설정에 넣으면 요구사항 파일이 없는 프로젝트에서도 돈다: 전에는 조용히 지나갔고, 이제는 결과를 확인하지 않는 검사만 본다.
+    if (hook || opts.requirements === undefined) {
+      say(L(`요구사항 파일이 없어 약한 검사만 봅니다: ${reqFile}`, `No requirements file, so only weak tests are checked: ${reqFile}`));
+      return checkWeak(opts, hook, input, io, dir);
     }
     throw new UsageError(L(`요구사항 파일이 없습니다: ${reqFile}`, `The requirements file does not exist: ${reqFile}`));
   }
@@ -300,6 +302,69 @@ function check(opts: Record<string, string>, hook: Hook | undefined, input: Reco
   // 실패했던 검사를 다시 돌렸는가 (작업 폴더 · 훅에서 테스트 결과 파일을 줄 때만)
   const rerun = worktree && opts.junit ? checkRerun(failedStatePath(repo), junit ? set.tests : null, staleFailed) : { notRun: [], passedNow: [] };
   return finish({ opts, hook, input, io, say, pass, dir, repo, base, head, worktree, failOn, set, report, rerun, reqPath: slash(relative(dir, reqFile)) });
+}
+
+/**
+ * 약한 검사만 본다 — 요구사항 파일 없이 바로 쓰는 입구 (0.30.0). 이 변경이 더하거나 바꾼 검사 가운데
+ * 결과를 확인하지 않는 것(확인 줄 없음 · 상수 · 괄호 없음 · 가짜 값 그대로 · 기다리지 않음)과 약해진 것을 보인다.
+ * 기본은 작업 폴더(커밋 전 · 새 파일 포함)를 기준 브랜치와 견주고, --head 를 주면 그 커밋을 본다.
+ * 결과를 확인하지 않는 검사가 있으면 종료 코드 1 (나머지 — 느슨하게 · 지움 등 — 은 알리기만). 훅에서는 에이전트를 한 번 돌려보낸다.
+ */
+function checkWeak(opts: Record<string, string>, hook: Hook | undefined, input: Record<string, unknown>, io: CiIO, dir: string): number {
+  const say = hook ? io.err : io.out;
+  const pass = () => {
+    if (hook === 'cursor') io.out('{}');
+    return 0;
+  };
+  const repo = topLevel(dir);
+  if (hook && !uncommittedFiles(repo).some((f) => CODE_EXT.test(f))) return pass();
+  const worktree = !!hook || opts.head === undefined;
+  const base = pickBase(repo, opts.base, worktree);
+  const set = analyzeResult({ key: 'A', repo, base, ref: worktree ? 'HEAD' : opts.head, worktree });
+  const weak = set.weakTests ?? [];
+  const nothing = weak.filter((w) => CANT_FAIL.has(w.kind));
+  if (!hook) {
+    const where = worktree ? L(`작업 폴더 ↔ ${base}`, `working folder vs ${base}`) : `${opts.head} ↔ ${base}`;
+    if (!weak.length) say(L(`이번 변경에 약한 검사가 없습니다 (${where}).`, `No weak tests in this change (${where}).`));
+    else {
+      say(L(`이번 변경의 약한 검사 ${weak.length}개 — 결과를 확인하지 않음 ${nothing.length}개 (${where}, 규칙으로 찾음)`, `Weak tests in this change: ${weak.length}, ${nothing.length} check no result (${where}, found by rules)`));
+      for (const w of weak.slice(0, 30)) say(`  ⚠ ${weakLine(w, getLang())}${w.code ? `\n      ${w.code}` : ''}`);
+      if (weak.length > 30) say(`  … ${weak.length - 30}`);
+    }
+    const github = !!process.env.GITHUB_ACTIONS || opts.github === 'true';
+    const workspace = process.env.GITHUB_WORKSPACE ? resolve(process.env.GITHUB_WORKSPACE) : repo;
+    if (github) {
+      for (const w of weak) {
+        const at = w.kind === 'removed' ? '' : `file=${escProp(slash(relative(workspace, join(repo, w.file))))},line=${w.line},`;
+        io.out(`::${CANT_FAIL.has(w.kind) ? 'error' : 'warning'} ${at}title=${escProp(`VerifyLens · ${L('약한 검사', 'weak test')}`)}::${escData(weakLine(w, getLang()))}`);
+      }
+    }
+    const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+    if (summaryFile) {
+      const lines = weak.map((w) => `- \`${w.file}:${w.line}\`${w.full ? ` \`${w.full.replace(/`/g, "'")}\`` : ''} — ${weakLine(w, getLang()).split(' — ').slice(1).join(' — ')}`);
+      appendFileSync(
+        summaryFile,
+        [`## ${L('VerifyLens 약한 검사', 'VerifyLens weak tests')}`, '', weak.length ? L(`${weak.length}개 · 결과를 확인하지 않음 ${nothing.length}개`, `${weak.length} found · ${nothing.length} check no result`) : L('없음', 'None found'), '', ...lines, '', `<sub>${L('규칙으로 찾은 것이고 코드에 대한 판정은 아닙니다. 요구사항 파일(.verifylens/requirements.md)을 두면 요구사항마다 판정도 합니다.', 'Found by rules; not a verdict on the code. Add .verifylens/requirements.md to also check each requirement.')}</sub>`, ''].join('\n'),
+      );
+    }
+    if (nothing.length) say(L(`\n결과를 확인하지 않는 검사가 ${nothing.length}개 있어 실패로 끝냅니다.`, `\n${nothing.length} test(s) check no result, so this check fails.`));
+    return nothing.length ? 1 : 0;
+  }
+  const forAgent = weak.filter(AGENT_WEAK);
+  if (!forAgent.length) return pass();
+  const message = weakMessage(forAgent);
+  const retried = hook === 'claude' ? input.stop_hook_active === true : Number(input.loop_count ?? 0) >= 1;
+  if (retried) {
+    if (hook === 'claude') {
+      io.out(JSON.stringify({ systemMessage: `${L('VerifyLens: 한 번 고친 뒤에도 남아 더 막지 않습니다. 직접 확인해 주세요.', 'VerifyLens: still there after one fix, so the agent is not stopped again. Please check it yourself.')}\n\n${message}` }));
+      return 0;
+    }
+    io.err(message);
+    io.out('{}');
+    return 1;
+  }
+  io.out(JSON.stringify(hook === 'claude' ? { decision: 'block', reason: message } : { followup_message: message }));
+  return 0;
 }
 
 /**

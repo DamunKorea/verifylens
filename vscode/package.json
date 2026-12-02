@@ -1,8 +1,8 @@
 {
   "name": "verifylens",
   "displayName": "VerifyLens",
-  "description": "A rule check for each requirement, next to your AI reviewer: verified, different or not yet verified, with the exact code line and the tests that ran. No LLM, same input same verdict, local.",
-  "version": "0.29.1",
+  "description": "A rule check for each requirement, next to your AI reviewer, and for tests that check nothing: verified, different or not yet verified, with the exact code line and the tests that ran. No LLM, same input same verdict, local.",
+  "version": "0.30.0",
   "publisher": "damun",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -54,7 +54,16 @@
     "test",
     "typescript",
     "javascript",
-    "pull request"
+    "pull request",
+    "weak tests",
+    "test quality",
+    "unit tests",
+    "vitest",
+    "jest",
+    "claude code",
+    "ai agent",
+    "github actions",
+    "deterministic"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [],

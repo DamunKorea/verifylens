@@ -1,5 +1,5 @@
 name: VerifyLens
-description: Check each requirement against the code and the tests in a pull request. Rule-based, no LLM, nothing leaves the runner.
+description: Check each requirement and flag tests that check nothing in a pull request. Rules, no LLM; nothing leaves the runner.
 author: DAMUN
 branding:
   icon: check-circle
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   requirements:
-    description: 'Requirements file, one "- R1: sentence" per line.'
+    description: 'Requirements file, one "- R1: sentence" per line. Without it, only weak tests (tests that check no result, or were weakened) are checked.'
     default: .verifylens/requirements.md
   base:
     description: 'Branch or commit to compare against. Defaults to the pull request''s base branch (origin/<base>), or origin/main.'
@@ -50,6 +50,8 @@ runs:
       run: |
         base="$VL_BASE"
         if [ -z "$base" ]; then base="origin/${GITHUB_BASE_REF:-main}"; fi
-        args=(ci --repo "$GITHUB_WORKSPACE/$VL_PATH" --base "$base" --head "$VL_HEAD" --requirements "$VL_REQUIREMENTS" --fail-on "$VL_FAIL_ON" --lang "$VL_LANG")
+        args=(ci --repo "$GITHUB_WORKSPACE/$VL_PATH" --base "$base" --head "$VL_HEAD" --fail-on "$VL_FAIL_ON" --lang "$VL_LANG")
+        # 요구사항 파일이 있을 때만 넘긴다. 없으면 약한 검사만 본다 (설정 없이 바로 쓰는 입구, 0.30.0)
+        if [ -f "$GITHUB_WORKSPACE/$VL_PATH/$VL_REQUIREMENTS" ]; then args+=(--requirements "$VL_REQUIREMENTS"); fi
         if [ -n "$VL_JUNIT" ]; then args+=(--junit "$VL_JUNIT"); fi
         node "$GITHUB_ACTION_PATH/src/cli.ts" "${args[@]}"

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.30.0
+
+Weak tests with no setup. No verdict changes on our earlier cases.
+
+- **`weak`: no requirements file needed.** `npx -y github:DamunKorea/verifylens weak` lists the tests your change added or changed that check no result, or that it weakened (the checks added in 0.29.0). It compares the working folder, uncommitted and new files included, with the base branch, or a commit with `--head`. It exits with 1 when a test checks no result; a loosened, skipped or removed test is reported without failing.
+- **The same without a requirements file elsewhere:** `ci` with no `.verifylens/requirements.md` (and no `--requirements` given) checks weak tests only. The GitHub Action does too, so it can be added to a repository with no setup; the job summary lists them. The agent hook, which used to skip a project with no requirements file, now asks the agent once to fix tests that check no result.
+- **VS Code: weak tests in the Problems list.** A test that checks no result is a warning; a weakened one is information.
+- **Readme:** a short clip of the browser page zooming into a verdict, and the `weak` command near the top. The marketplace keywords include weak tests and test quality.
+
 ## 0.29.1
 
 - **The evidence chain agrees with the verdict when the linked test checks nothing.** In 0.29.0 such a requirement became Not verified, but the tests step of its chain still showed a green "passes". The step is now shown as missing (grey) and names why, for example "passes · locks the account after 5 consecutive failures · checks a constant". Found while preparing the JetBrains preview. No verdict changes.

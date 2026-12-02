@@ -8,6 +8,18 @@ AI review tells you what a model thinks of your change. **VerifyLens checks each
 
 **[Try it in your browser →](https://damunkorea.github.io/verifylens/)** No install. Paste a requirement and some code; nothing leaves the page. Or paste the address of a public GitHub pull request: your browser reads its description, the issues it closes and the changed files from GitHub, and the page checks them (tests are not run there). When a requirement stays Not verified, its card shows the line the pull request changed and the tests it added, so you can check it yourself.
 
+![The browser page with a real pull request: the window zooms into a Different verdict, required on attempt 5 while the code acts on attempt 6, then to the exact line](docs/intro-zoom.gif)
+
+<sub>From our 37-second intro (with narration [on X](https://x.com/the_100_9/status/2127579574943047713)). The pull request is our own demo.</sub>
+
+**No requirements file yet? Start with weak tests.** In any repository, after your AI changed some tests:
+
+```bash
+npx -y github:DamunKorea/verifylens weak
+```
+
+It lists the tests your change added or changed that check no result (no check, `expect(true).toBe(true)`, a matcher without `()`, the value just given to a mock, an async check without `await`) or that it weakened. It exits with 1 when a test checks no result. The GitHub Action and the agent hook do the same when there is no requirements file.
+
 The AI says "Done, all requirements implemented", and **every test passes.** The requirement can still be unmet.
 
 ![A Different card from the browser page: the requirement says attempt 5, the code acts on attempt 6, and the test passes. The chain shows the requirement with what was read from it ("after 5 times", "looks for: lock, account, consecutive, failures"), the code line src/auth.ts:10 user.failures > 5, the passing test, and "attempt 6 (required 5), 1 late"; two rows of dots show where each acts.](docs/chain-card.png)

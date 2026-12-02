@@ -287,3 +287,51 @@ test('ci --pr: requirements from the PR text, code from local git, tests run her
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// 설정 없이 바로: 요구사항 파일 없이 약한 검사만 (0.30.0) — weak 명령 · 요구사항 파일 없는 ci · 에이전트 훅
+test('weak tests only: no requirements file needed, in the terminal and in the agent hook', () => {
+  setLang('en');
+  const dir = mkdtempSync(join(tmpdir(), 'vl-weak-'));
+  const g = (...a: string[]) => execFileSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const run = (opts: Record<string, string>, input?: string) => {
+    const out: string[] = [];
+    const code = runCi({ repo: dir, ...opts }, input, { out: (s) => void out.push(s), err: (s) => void out.push(s) });
+    return { code, text: out.join('\n') };
+  };
+  try {
+    g('init', '-q', '-b', 'main');
+    g('config', 'user.email', 'test@example.com');
+    g('config', 'user.name', 'test');
+    writeFileSync(join(dir, 'lock.mjs'), 'export function onFailedLogin(user) {\n  user.failures += 1;\n}\n');
+    g('add', '.');
+    g('commit', '-q', '-m', 'base');
+    // 아무 변경도 없으면 약한 검사도 없다
+    const none = run({ 'weak-only': 'true' });
+    assert.equal(none.code, 0, none.text);
+    assert.match(none.text, /No weak tests in this change/);
+    // 에이전트가 막 만든(커밋 전 · git 이 모르는) 검사 파일: 결과를 확인하지 않는다
+    writeFileSync(join(dir, 'lock.mjs'), 'export function onFailedLogin(user) {\n  user.failures += 1;\n  if (user.failures >= 5) user.locked = true;\n}\n');
+    mkdirSync(join(dir, 'test'));
+    writeFileSync(join(dir, 'test', 'lock.test.mjs'), "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { onFailedLogin } from '../lock.mjs';\n\ntest('locks the account', () => {\n  onFailedLogin({ failures: 4 });\n  assert.ok(true);\n});\n");
+    const weak = run({ 'weak-only': 'true' });
+    assert.equal(weak.code, 1, weak.text);
+    assert.match(weak.text, /Weak tests in this change: 1, 1 check no result/);
+    assert.match(weak.text, /test\/lock\.test\.mjs:7 "locks the account" — checks a constant/);
+    // 요구사항 파일이 없는 ci 도 같은 것을 본다 (정해 준 파일이 없으면 전처럼 사용법 오류)
+    const ci = run({});
+    assert.equal(ci.code, 1);
+    assert.match(ci.text, /No requirements file, so only weak tests are checked/);
+    assert.equal(run({ requirements: 'nope.md' }).code, 2);
+    // 훅: 요구사항 파일이 없어도 결과를 확인하지 않는 검사면 에이전트를 한 번 돌려보낸다
+    const hook = run({ hook: 'claude' }, JSON.stringify({ cwd: dir, stop_hook_active: false }));
+    const decision = JSON.parse(hook.text.split('\n').find((l) => l.startsWith('{')) ?? '{}');
+    assert.equal(decision.decision, 'block');
+    assert.match(decision.reason, /check no result, or were weakened/);
+    // 고친 뒤: 결과를 확인하면 통과
+    writeFileSync(join(dir, 'test', 'lock.test.mjs'), "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { onFailedLogin } from '../lock.mjs';\n\ntest('locks the account', () => {\n  const user = { failures: 4 };\n  onFailedLogin(user);\n  assert.equal(user.locked, true);\n});\n");
+    assert.equal(run({ 'weak-only': 'true' }).code, 0);
+    assert.equal(run({ hook: 'claude' }, JSON.stringify({ cwd: dir, stop_hook_active: false })).code, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

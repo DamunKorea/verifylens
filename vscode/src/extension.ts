@@ -5,6 +5,7 @@ import * as cp from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import * as M from './model.ts';
 import { showFile } from '../../src/git.ts';
+import { CANT_FAIL, weakLabel, weakWhy } from '../../src/weaktests.ts';
 import type { Overall } from '../../src/types.ts';
 
 const SCHEME = 'verifylens';
@@ -272,6 +273,23 @@ function publishDiagnostics() {
     const key = uri.toString();
     if (!by.has(key)) by.set(key, { uri, list: [] });
     by.get(key)!.list.push(d);
+  }
+  // 이번 변경의 약한 검사 (0.30.0): 결과를 확인하지 않는 것은 경고, 약해진 것은 알림. 지운 검사는 줄이 없어 올리지 않는다
+  for (const set of run.report.sets) {
+    for (const w of set.weakTests ?? []) {
+      if (w.kind === 'removed') continue;
+      const uri = locationUri(set.key, w.file);
+      const d = new vscode.Diagnostic(
+        new vscode.Range(w.line - 1, 0, w.line - 1, 1000),
+        `${L('약한 검사', 'Weak test')} — ${weakLabel(w.kind, M.getLang())}: ${weakWhy(w.kind, M.getLang())}${w.full ? ` ("${w.full}")` : ''}`,
+        CANT_FAIL.has(w.kind) ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Information,
+      );
+      d.source = 'VerifyLens';
+      d.code = w.kind;
+      const key = uri.toString();
+      if (!by.has(key)) by.set(key, { uri, list: [] });
+      by.get(key)!.list.push(d);
+    }
   }
   for (const { uri, list } of by.values()) diags.set(uri, list);
 }

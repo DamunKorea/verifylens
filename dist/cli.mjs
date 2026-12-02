@@ -5821,10 +5821,11 @@ function check(opts, hook, input, io) {
     if (opts.pr === "true") throw new UsageError(L("--pr \uC5D0 PR \uBC88\uD638\uB098 \uC8FC\uC18C\uB97C \uC8FC\uC138\uC694. \uC608: --pr 123", "Give --pr a pull request number or URL, for example --pr 123."));
     return checkPr(opts, dir, failOn, io);
   }
+  if (opts["weak-only"] === "true") return checkWeak(opts, hook, input, io, dir);
   if (!existsSync4(reqFile)) {
-    if (hook) {
-      say(L(`\uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C\uC774 \uC5C6\uC5B4 \uAC74\uB108\uB701\uB2C8\uB2E4: ${reqFile}`, `No requirements file, so nothing is checked: ${reqFile}`));
-      return pass();
+    if (hook || opts.requirements === void 0) {
+      say(L(`\uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C\uC774 \uC5C6\uC5B4 \uC57D\uD55C \uAC80\uC0AC\uB9CC \uBD05\uB2C8\uB2E4: ${reqFile}`, `No requirements file, so only weak tests are checked: ${reqFile}`));
+      return checkWeak(opts, hook, input, io, dir);
     }
     throw new UsageError(L(`\uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C\uC774 \uC5C6\uC2B5\uB2C8\uB2E4: ${reqFile}`, `The requirements file does not exist: ${reqFile}`));
   }
@@ -5856,6 +5857,67 @@ function check(opts, hook, input, io) {
   const report = evaluate([set], reqs, repo, base2);
   const rerun = worktree && opts.junit ? checkRerun(failedStatePath(repo), junit ? set.tests : null, staleFailed) : { notRun: [], passedNow: [] };
   return finish2({ opts, hook, input, io, say, pass, dir, repo, base: base2, head, worktree, failOn, set, report, rerun, reqPath: slash(relative2(dir, reqFile)) });
+}
+function checkWeak(opts, hook, input, io, dir) {
+  const say = hook ? io.err : io.out;
+  const pass = () => {
+    if (hook === "cursor") io.out("{}");
+    return 0;
+  };
+  const repo = topLevel2(dir);
+  if (hook && !uncommittedFiles(repo).some((f) => CODE_EXT3.test(f))) return pass();
+  const worktree = !!hook || opts.head === void 0;
+  const base2 = pickBase(repo, opts.base, worktree);
+  const set = analyzeResult({ key: "A", repo, base: base2, ref: worktree ? "HEAD" : opts.head, worktree });
+  const weak = set.weakTests ?? [];
+  const nothing = weak.filter((w) => CANT_FAIL.has(w.kind));
+  if (!hook) {
+    const where3 = worktree ? L(`\uC791\uC5C5 \uD3F4\uB354 \u2194 ${base2}`, `working folder vs ${base2}`) : `${opts.head} \u2194 ${base2}`;
+    if (!weak.length) say(L(`\uC774\uBC88 \uBCC0\uACBD\uC5D0 \uC57D\uD55C \uAC80\uC0AC\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4 (${where3}).`, `No weak tests in this change (${where3}).`));
+    else {
+      say(L(`\uC774\uBC88 \uBCC0\uACBD\uC758 \uC57D\uD55C \uAC80\uC0AC ${weak.length}\uAC1C \u2014 \uACB0\uACFC\uB97C \uD655\uC778\uD558\uC9C0 \uC54A\uC74C ${nothing.length}\uAC1C (${where3}, \uADDC\uCE59\uC73C\uB85C \uCC3E\uC74C)`, `Weak tests in this change: ${weak.length}, ${nothing.length} check no result (${where3}, found by rules)`));
+      for (const w of weak.slice(0, 30)) say(`  \u26A0 ${weakLine(w, getLang())}${w.code ? `
+      ${w.code}` : ""}`);
+      if (weak.length > 30) say(`  \u2026 ${weak.length - 30}`);
+    }
+    const github = !!process.env.GITHUB_ACTIONS || opts.github === "true";
+    const workspace = process.env.GITHUB_WORKSPACE ? resolve2(process.env.GITHUB_WORKSPACE) : repo;
+    if (github) {
+      for (const w of weak) {
+        const at = w.kind === "removed" ? "" : `file=${escProp(slash(relative2(workspace, join5(repo, w.file))))},line=${w.line},`;
+        io.out(`::${CANT_FAIL.has(w.kind) ? "error" : "warning"} ${at}title=${escProp(`VerifyLens \xB7 ${L("\uC57D\uD55C \uAC80\uC0AC", "weak test")}`)}::${escData(weakLine(w, getLang()))}`);
+      }
+    }
+    const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+    if (summaryFile) {
+      const lines2 = weak.map((w) => `- \`${w.file}:${w.line}\`${w.full ? ` \`${w.full.replace(/`/g, "'")}\`` : ""} \u2014 ${weakLine(w, getLang()).split(" \u2014 ").slice(1).join(" \u2014 ")}`);
+      appendFileSync(
+        summaryFile,
+        [`## ${L("VerifyLens \uC57D\uD55C \uAC80\uC0AC", "VerifyLens weak tests")}`, "", weak.length ? L(`${weak.length}\uAC1C \xB7 \uACB0\uACFC\uB97C \uD655\uC778\uD558\uC9C0 \uC54A\uC74C ${nothing.length}\uAC1C`, `${weak.length} found \xB7 ${nothing.length} check no result`) : L("\uC5C6\uC74C", "None found"), "", ...lines2, "", `<sub>${L("\uADDC\uCE59\uC73C\uB85C \uCC3E\uC740 \uAC83\uC774\uACE0 \uCF54\uB4DC\uC5D0 \uB300\uD55C \uD310\uC815\uC740 \uC544\uB2D9\uB2C8\uB2E4. \uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C(.verifylens/requirements.md)\uC744 \uB450\uBA74 \uC694\uAD6C\uC0AC\uD56D\uB9C8\uB2E4 \uD310\uC815\uB3C4 \uD569\uB2C8\uB2E4.", "Found by rules; not a verdict on the code. Add .verifylens/requirements.md to also check each requirement.")}</sub>`, ""].join("\n")
+      );
+    }
+    if (nothing.length) say(L(`
+\uACB0\uACFC\uB97C \uD655\uC778\uD558\uC9C0 \uC54A\uB294 \uAC80\uC0AC\uAC00 ${nothing.length}\uAC1C \uC788\uC5B4 \uC2E4\uD328\uB85C \uB05D\uB0C5\uB2C8\uB2E4.`, `
+${nothing.length} test(s) check no result, so this check fails.`));
+    return nothing.length ? 1 : 0;
+  }
+  const forAgent = weak.filter(AGENT_WEAK);
+  if (!forAgent.length) return pass();
+  const message = weakMessage(forAgent);
+  const retried = hook === "claude" ? input.stop_hook_active === true : Number(input.loop_count ?? 0) >= 1;
+  if (retried) {
+    if (hook === "claude") {
+      io.out(JSON.stringify({ systemMessage: `${L("VerifyLens: \uD55C \uBC88 \uACE0\uCE5C \uB4A4\uC5D0\uB3C4 \uB0A8\uC544 \uB354 \uB9C9\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uC9C1\uC811 \uD655\uC778\uD574 \uC8FC\uC138\uC694.", "VerifyLens: still there after one fix, so the agent is not stopped again. Please check it yourself.")}
+
+${message}` }));
+      return 0;
+    }
+    io.err(message);
+    io.out("{}");
+    return 1;
+  }
+  io.out(JSON.stringify(hook === "claude" ? { decision: "block", reason: message } : { followup_message: message }));
+  return 0;
 }
 function checkPr(opts, dir, failOn, io) {
   const say = io.out;
@@ -6103,6 +6165,13 @@ var HELP_EN = `VerifyLens \u2014 your code never leaves this machine (only ci --
       --hook claude|cursor runs as an AI agent's stop hook: reads the hook's JSON on stdin, checks only
       when code has uncommitted changes, and asks the agent once to fix a Different or Failed requirement.
 
+  node src/cli.ts weak [--base origin/main] [--head HEAD] [--repo repo]
+      No requirements file needed. Lists tests your change added or changed that check no result (no
+      check, a fixed value, a matcher without (), the value just given to a mock, an unawaited check) or
+      that it weakened (loosened, flipped, skipped, removed). Compares the working folder, uncommitted and
+      new files included, with the base; --head checks a commit instead. Exits with 1 when a test checks
+      no result. ci also does this when there is no requirements file, and so does the agent hook.
+
   node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements file]
       Checks one pull request, private ones too. The requirements come from the PR text and the issues it
       closes, read with your own gh (only the text). The code is read from this machine's git, so check out
@@ -6133,6 +6202,12 @@ var HELP = `VerifyLens \u2014 \uCF54\uB4DC\uB294 \uC774 PC \uBC16\uC73C\uB85C \u
       --hook claude|cursor \uB294 AI \uC5D0\uC774\uC804\uD2B8\uAC00 \uBA48\uCD9C \uB54C \uB3C4\uB294 \uD6C5\uC6A9: \uD45C\uC900 \uC785\uB825\uC758 \uD6C5 JSON \uC744 \uC77D\uACE0, \uCEE4\uBC0B \uC804 \uCF54\uB4DC \uBCC0\uACBD\uC774 \uC788\uC744 \uB54C\uB9CC
       \uAC80\uC0AC\uD574 \u300C\uB2E4\uB984\u300D \xB7 \u300C\uC2E4\uD328\u300D\uAC00 \uC788\uC73C\uBA74 \uC5D0\uC774\uC804\uD2B8\uC5D0\uAC8C \uD55C \uBC88 \uACE0\uCE58\uB77C\uACE0 \uB3CC\uB824\uBCF4\uB0B8\uB2E4.
 
+  node src/cli.ts weak [--base origin/main] [--head HEAD] [--repo \uC800\uC7A5\uC18C]
+      \uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C \uC5C6\uC774 \uC501\uB2C8\uB2E4. \uC774\uBC88 \uBCC0\uACBD\uC774 \uB354\uD558\uAC70\uB098 \uBC14\uAFBC \uAC80\uC0AC \uAC00\uC6B4\uB370 \uACB0\uACFC\uB97C \uD655\uC778\uD558\uC9C0 \uC54A\uB294 \uAC83(\uD655\uC778 \uC904 \uC5C6\uC74C \xB7 \uACE0\uC815 \uAC12 \xB7
+      () \uC5C6\uB294 \uD655\uC778 \xB7 \uBC29\uAE08 \uC815\uD55C \uAC00\uC9DC \uAC12 \xB7 await \uC5C6\uB294 \uD655\uC778)\uACFC \uC57D\uD558\uAC8C \uB9CC\uB4E0 \uAC83(\uB290\uC2A8\uD558\uAC8C \xB7 \uBC18\uB300\uB85C \xB7 \uAC74\uB108\uB700 \xB7 \uC9C0\uC6C0)\uC744 \uBCF4\uC5EC \uC90D\uB2C8\uB2E4.
+      \uC791\uC5C5 \uD3F4\uB354(\uCEE4\uBC0B \uC804 \xB7 \uC0C8 \uD30C\uC77C \uD3EC\uD568)\uB97C \uAE30\uC900\uACFC \uBE44\uAD50\uD558\uACE0, --head \uB97C \uC8FC\uBA74 \uADF8 \uCEE4\uBC0B\uC744 \uBD05\uB2C8\uB2E4. \uACB0\uACFC\uB97C \uD655\uC778\uD558\uC9C0 \uC54A\uB294 \uAC80\uC0AC\uAC00
+      \uC788\uC73C\uBA74 \uC885\uB8CC \uCF54\uB4DC 1. \uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C\uC774 \uC5C6\uC744 \uB54C\uC758 ci \uC640 \uC5D0\uC774\uC804\uD2B8 \uD6C5\uB3C4 \uC774\uAC83\uC744 \uD569\uB2C8\uB2E4.
+
   node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements \uD30C\uC77C]
       PR \uD558\uB098\uB97C \uD655\uC778\uD569\uB2C8\uB2E4(\uBE44\uACF5\uAC1C \uC800\uC7A5\uC18C\uB3C4). \uC694\uAD6C\uC0AC\uD56D\uC740 PR \uAE00\uACFC \uADF8 PR \uC774 \uB2EB\uB294 \uC774\uC288\uC5D0\uC11C \uBF51\uACE0, \uAE00\uB9CC \uB0B4 gh \uB85C \uC77D\uC2B5\uB2C8\uB2E4.
       \uCF54\uB4DC\uB294 \uC774 PC \uC758 git \uC5D0\uC11C \uC77D\uC73C\uBBC0\uB85C \uBA3C\uC800 PR \uC744 \uAEBC\uB0B4 \uB450\uC138\uC694(gh pr checkout 123). --run-tests \uB294 \uC5EC\uAE30\uC11C \uD14C\uC2A4\uD2B8\uB97C
@@ -6155,8 +6230,9 @@ async function main(argv) {
     process.stdout.write(extractFromPrBody(readFileSync5(opts["pr-body"], "utf8")));
     return;
   }
-  if (cmd === "ci") {
+  if (cmd === "ci" || cmd === "weak") {
     const { runCi: runCi2 } = await Promise.resolve().then(() => (init_ci(), ci_exports));
+    if (cmd === "weak") opts["weak-only"] = "true";
     let input;
     if (opts.hook && !process.stdin.isTTY) {
       try {

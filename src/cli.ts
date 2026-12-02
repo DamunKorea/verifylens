@@ -50,6 +50,13 @@ const HELP_EN = `VerifyLens — your code never leaves this machine (only ci --p
       --hook claude|cursor runs as an AI agent's stop hook: reads the hook's JSON on stdin, checks only
       when code has uncommitted changes, and asks the agent once to fix a Different or Failed requirement.
 
+  node src/cli.ts weak [--base origin/main] [--head HEAD] [--repo repo]
+      No requirements file needed. Lists tests your change added or changed that check no result (no
+      check, a fixed value, a matcher without (), the value just given to a mock, an unawaited check) or
+      that it weakened (loosened, flipped, skipped, removed). Compares the working folder, uncommitted and
+      new files included, with the base; --head checks a commit instead. Exits with 1 when a test checks
+      no result. ci also does this when there is no requirements file, and so does the agent hook.
+
   node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements file]
       Checks one pull request, private ones too. The requirements come from the PR text and the issues it
       closes, read with your own gh (only the text). The code is read from this machine's git, so check out
@@ -81,6 +88,12 @@ const HELP = `VerifyLens — 코드는 이 PC 밖으로 나가지 않습니다 (
       --hook claude|cursor 는 AI 에이전트가 멈출 때 도는 훅용: 표준 입력의 훅 JSON 을 읽고, 커밋 전 코드 변경이 있을 때만
       검사해 「다름」 · 「실패」가 있으면 에이전트에게 한 번 고치라고 돌려보낸다.
 
+  node src/cli.ts weak [--base origin/main] [--head HEAD] [--repo 저장소]
+      요구사항 파일 없이 씁니다. 이번 변경이 더하거나 바꾼 검사 가운데 결과를 확인하지 않는 것(확인 줄 없음 · 고정 값 ·
+      () 없는 확인 · 방금 정한 가짜 값 · await 없는 확인)과 약하게 만든 것(느슨하게 · 반대로 · 건너뜀 · 지움)을 보여 줍니다.
+      작업 폴더(커밋 전 · 새 파일 포함)를 기준과 비교하고, --head 를 주면 그 커밋을 봅니다. 결과를 확인하지 않는 검사가
+      있으면 종료 코드 1. 요구사항 파일이 없을 때의 ci 와 에이전트 훅도 이것을 합니다.
+
   node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements 파일]
       PR 하나를 확인합니다(비공개 저장소도). 요구사항은 PR 글과 그 PR 이 닫는 이슈에서 뽑고, 글만 내 gh 로 읽습니다.
       코드는 이 PC 의 git 에서 읽으므로 먼저 PR 을 꺼내 두세요(gh pr checkout 123). --run-tests 는 여기서 테스트를
@@ -108,8 +121,10 @@ export async function main(argv: string[]) {
     process.stdout.write(extractFromPrBody(readFileSync(opts['pr-body'], 'utf8')));
     return;
   }
-  if (cmd === 'ci') {
+  if (cmd === 'ci' || cmd === 'weak') {
     const { runCi } = await import('./ci.ts');
+    // weak: 요구사항 파일 없이 약한 검사만 (0.30.0)
+    if (cmd === 'weak') opts['weak-only'] = 'true';
     // 훅은 표준 입력으로 JSON 을 준다. 사람이 직접 돌릴 때(터미널)는 읽지 않는다.
     let input: string | undefined;
     if (opts.hook && !process.stdin.isTTY) {
