@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.1
+
+- **GitHub Action: a requirements file given by an absolute path is found again.** In 0.30.0 the Action looked for the file only relative to the repository folder, so an absolute path was taken as "no requirements file" and only weak tests were checked. Our own Action test caught it: the sample branch that acts on attempt 6 passed. A requirements file you name that does not exist is reported again instead of being skipped. The extension and the command line did not change.
+
 ## 0.30.0
 
 Weak tests with no setup. No verdict changes on our earlier cases.

@@ -51,7 +51,8 @@ runs:
         base="$VL_BASE"
         if [ -z "$base" ]; then base="origin/${GITHUB_BASE_REF:-main}"; fi
         args=(ci --repo "$GITHUB_WORKSPACE/$VL_PATH" --base "$base" --head "$VL_HEAD" --fail-on "$VL_FAIL_ON" --lang "$VL_LANG")
-        # 요구사항 파일이 있을 때만 넘긴다. 없으면 약한 검사만 본다 (설정 없이 바로 쓰는 입구, 0.30.0)
-        if [ -f "$GITHUB_WORKSPACE/$VL_PATH/$VL_REQUIREMENTS" ]; then args+=(--requirements "$VL_REQUIREMENTS"); fi
+        # 요구사항 파일이 있으면 넘긴다(저장소 폴더 기준 · 절대 경로 둘 다, CLI 와 같은 방식). 기본 위치에 없으면 약한 검사만 본다(설정 없이, 0.30.0).
+        # 기본이 아닌 파일을 정해 줬는데 없으면 그대로 넘겨 사용법 오류로 알린다 (0.30.1 — 0.30.0 은 절대 경로를 못 찾아 약한 검사만 돌았다)
+        if (cd "$GITHUB_WORKSPACE/$VL_PATH" && [ -f "$VL_REQUIREMENTS" ]) || [ "$VL_REQUIREMENTS" != ".verifylens/requirements.md" ]; then args+=(--requirements "$VL_REQUIREMENTS"); fi
         if [ -n "$VL_JUNIT" ]; then args+=(--junit "$VL_JUNIT"); fi
         node "$GITHUB_ACTION_PATH/src/cli.ts" "${args[@]}"
