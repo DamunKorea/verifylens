@@ -35,7 +35,7 @@ Node is looked up in this order: the path you picked with **Tools | VerifyLens |
 
 ## Install
 
-The plugin has been submitted to JetBrains Marketplace and is awaiting review, so it cannot be found by search yet. Download `verifylens-jetbrains-0.22.1.zip` from the [JetBrains preview release](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.22.1) (do not unzip it) and install it with **Settings | Plugins | ⚙ | Install Plugin from Disk…**. You can also build the zip yourself (below); it lands in `build/distributions/`.
+Search for **VerifyLens** in **Settings | Plugins | Marketplace** and click **Install** ([Marketplace page](https://plugins.jetbrains.com/plugin/36281-verifylens)); the Marketplace has 0.21.2. The newest preview, 0.22.1, is in review there; to use it now, download `verifylens-jetbrains-0.22.1.zip` from the [JetBrains preview release](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.22.1) (do not unzip it) and install it with **Settings | Plugins | ⚙ | Install Plugin from Disk…**. You can also build the zip yourself (below); it lands in `build/distributions/`.
 
 ## Use it on your branch
 
@@ -147,7 +147,7 @@ AI 리뷰는 모델이 변경을 어떻게 보는지 알려 줍니다. VerifyLen
 
 - **필요한 것:** 2026.1 이상의 JetBrains IDE, 이 PC 의 **Node.js 18 이상**, git. Node 를 찾지 못하면 무엇을 설치해야 하는지 알림으로 알려 줍니다.
 - **화면 언어:** IDE 화면 언어를 따릅니다(한국어 IDE 면 한국어, 아니면 영어). **Tools | VerifyLens | Language…**(한국어 IDE 에서는 「화면 언어…」)에서 고정할 수 있습니다.
-- **설치:** [JetBrains 미리 보기 Release](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.22.1)에서 `verifylens-jetbrains-0.22.1.zip` 을 받아(압축을 풀지 말고) **Settings | Plugins | ⚙ | Install Plugin from Disk…** 에서 고릅니다.
+- **설치:** IDE 의 **Settings | Plugins | Marketplace** 에서 **VerifyLens** 를 찾아 설치합니다([장터 페이지](https://plugins.jetbrains.com/plugin/36281-verifylens), 장터 판은 0.21.2). 가장 새 판 0.22.1 은 장터 심사 중이라, 지금 쓰려면 [JetBrains 미리 보기 Release](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.22.1)에서 `verifylens-jetbrains-0.22.1.zip` 을 받아(압축을 풀지 말고) **Settings | Plugins | ⚙ | Install Plugin from Disk…** 에서 고릅니다.
 - **처음 써 보기:** 왼쪽 VerifyLens 도구 창에서 **샘플로 해 보기**를 누르세요.
 - **내 변경 확인:** `.verifylens/requirements.md` 에 요구사항을 한 줄씩 적고 **내 변경 확인**을 누르세요. 커밋하지 않아도 됩니다. 그 뒤로는 파일이 저장될 때마다 스스로 다시 확인합니다.
 - **보이는 것:** 맨 위 한 줄 요약, 요구사항별 상태와 근거 줄(누르면 그 줄로 이동), 근거 줄의 아이콘과 줄 끝 설명(예: `← R2 · 다름 · 6번째 시도에 동작 (요구사항 5회) · 검사는 통과`).
