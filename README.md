@@ -104,16 +104,17 @@ Outputs are written to `out/`:
 
 ## Release status
 
-Last checked: 2026-11-25
+Last checked: 2026-12-03
 
 | Channel | Version | Status |
 |---|---|---|
 | [GitHub Release](https://github.com/DamunKorea/verifylens/releases/tag/v0.30.1) | 0.30.1 | Available |
 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=damun.verifylens) | 0.30.1 | Available |
 | [Open VSX](https://open-vsx.org/extension/damun/verifylens) | 0.30.1 | Available |
+| [GitHub Marketplace (Action)](https://github.com/marketplace/actions/verifylens) | 0.30.1 | Available |
 | Cursor extension search | 0.21.0 | Update pending (copies from Open VSX) |
 | [JetBrains preview on GitHub](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.22.1) | 0.22.1 | Available as a zip |
-| [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/36281-verifylens) | 0.21.2 | Available (0.22.1 in review) |
+| [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/36281-verifylens) | 0.22.1 | Available |
 
 Every version is measured the same way: [docs/benchmark.md](docs/benchmark.md).
 
@@ -141,7 +142,7 @@ See [vscode/README.md](vscode/README.md) for details.
 
 For IntelliJ IDEA and other JetBrains IDEs (platform 2026.1 or newer). It runs the same engine as the VS Code extension through your local Node.js (18+), so the verdicts are the same: a tool window with the status of each requirement, a gutter icon and a note on the evidence line, and a re-check when a file is saved. The UI is in English or Korean, following the IDE language. Running tests, importing requirements, the PR summary and the report view are not in this preview.
 
-In the IDE, open **Settings → Plugins → Marketplace**, search for **VerifyLens** and click **Install** ([Marketplace page](https://plugins.jetbrains.com/plugin/36281-verifylens)); the Marketplace has 0.21.2. The newest preview, 0.22.1, is in review there; to use it now, download `verifylens-jetbrains-0.22.1.zip` from the [JetBrains preview release](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.22.1) and install it with **Settings → Plugins → ⚙ → Install Plugin from Disk…**. Checked on IntelliJ IDEA 2026.3 and Android Studio 2026.1; WebStorm has not been tried. See [jetbrains/README.md](jetbrains/README.md).
+In the IDE, open **Settings → Plugins → Marketplace**, search for **VerifyLens** and click **Install** ([Marketplace page](https://plugins.jetbrains.com/plugin/36281-verifylens)); the Marketplace has 0.22.1, the newest preview. You can also download `verifylens-jetbrains-0.22.1.zip` from the [JetBrains preview release](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.22.1) and install it with **Settings → Plugins → ⚙ → Install Plugin from Disk…**. Checked on IntelliJ IDEA 2026.3 and Android Studio 2026.1; WebStorm has not been tried. See [jetbrains/README.md](jetbrains/README.md).
 
 ## Use it on your own repo
 
@@ -181,7 +182,7 @@ node src/cli.ts report --repo ../your-repo --base main --a feature/x [--b featur
 
 ## Use it in CI (GitHub Actions)
 
-When there are too many pull requests to look at one by one, run VerifyLens on each of them. It marks the deciding line of a requirement that is Different, writes a summary to the job page, and fails the check.
+When there are too many pull requests to look at one by one, run VerifyLens on each of them. It marks the deciding line of a requirement that is Different, writes a summary to the job page, and fails the check. The Action is listed on the [GitHub Marketplace](https://github.com/marketplace/actions/verifylens).
 
 ```yaml
 # .github/workflows/verifylens.yml
