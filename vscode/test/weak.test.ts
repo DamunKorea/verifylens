@@ -113,3 +113,18 @@ test('weak tests: a requirement linked only to a test that cannot fail is not Ve
   assert.match(step.text, /passes · locks the account after 5 consecutive failures · checks a constant/);
   assert.equal(chainSteps(run('  assert.equal(user.locked, true);').report, 'R1', 'en').find((x) => x.kind === 'test')!.tone, 'ok');
 });
+
+test('weak tests: a linked test that was not run and checks nothing says so in the chain', () => {
+  setLang('en');
+  // 체험 페이지처럼 검사를 돌리지 않은 경우 (12/4 전체 점검: 위쪽 칸은 「확인하지 않음」, 요구사항 칸은 「안 돌림」만 말했다)
+  const run = (body: string) => {
+    const set = analyzeFiles({ key: 'A', ref: 'x', sha: 'x', files: { 'src/auth.ts': LOCK, 'test/auth.test.ts': T(body) }, baseFiles: { 'src/auth.ts': LOCK }, tests: [{ name: 'locks the account after 5 consecutive failures', status: 'skip', message: '' }] });
+    const report = evaluate([set], parseRequirements('- R1: Lock the account after 5 consecutive failures | keywords: failure, lock'), '.', 'main');
+    return chainSteps(report, 'R1', 'en').find((x) => x.kind === 'test')!;
+  };
+  const weak = run('');
+  assert.match(weak.text, /^not run · locks the account after 5 consecutive failures · no check/);
+  assert.equal(weak.tone, 'miss');
+  // 결과를 확인하는 검사는 「안 돌림」만
+  assert.equal(run('  assert.equal(user.locked, true);').text, 'not run · locks the account after 5 consecutive failures');
+});

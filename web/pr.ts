@@ -3,6 +3,7 @@
 // 로그인하지 않은 API 는 한 시간에 60번까지라서, PR 하나에 몇 번만 부르도록 짠다(PR 1 · 파일 목록 1~3 · 이슈 0~3 · 갈라진 지점 0~1).
 import { requirementsFrom, type SourceText } from '../vscode/src/model.ts';
 import { L } from '../src/i18n.ts';
+import { PY_TEST_FILE } from '../src/weakpy.ts';
 
 export type PrRef = { owner: string; repo: string; number: number };
 
@@ -192,10 +193,12 @@ export async function loadPr(input: string, fetchImpl: Fetch = (u, i) => fetch(u
   const heads: GhFile[] = [];
   const bases: GhFile[] = [];
   for (const f of list) {
-    if (!CODE_EXT.test(f.filename)) skipped.push({ path: f.filename, why: 'not-code' });
+    // 파이썬 검사 파일은 약한 검사 칸에만 쓴다 (0.31.0). 파이썬 코드 파일은 읽지 않는다 (요구사항 판정은 TS/JS 만)
+    const py = PY_TEST_FILE.test(f.filename);
+    if (!CODE_EXT.test(f.filename) && !py) skipped.push({ path: f.filename, why: 'not-code' });
     else if (GENERATED.test(f.filename)) skipped.push({ path: f.filename, why: 'generated' });
     else {
-      const test = TEST_FILE.test(f.filename);
+      const test = py || TEST_FILE.test(f.filename);
       if (f.status === 'removed') {
         if (test) bases.push(f);
         else skipped.push({ path: f.filename, why: 'removed' });

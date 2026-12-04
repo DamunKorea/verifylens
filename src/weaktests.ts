@@ -5,9 +5,25 @@
 import ts from 'typescript';
 import { diffTestFile, parseTestFile, testCalls } from './testedits.ts';
 import type { WeakKind, WeakTest } from './types.ts';
+import { weakTestsPy } from './weakpy.ts';
 
 /** 통과해도 아무것도 확인하지 못하는 꼴. 이것뿐인 검사는 판정 근거로 쓰지 않는다 */
-export const CANT_FAIL: ReadonlySet<WeakKind> = new Set<WeakKind>(['no-check', 'matcher-not-called', 'constant', 'mock-echo', 'not-awaited']);
+export const CANT_FAIL: ReadonlySet<WeakKind> = new Set<WeakKind>(['no-check', 'matcher-not-called', 'mock-typo', 'constant', 'mock-echo', 'not-awaited']);
+
+/** 실행 결과의 검사 이름과 파일 속 검사 이름이 같은가 (엔진의 검사 잇기 · 근거 사슬이 같은 규칙을 쓴다) */
+export const sameTestName = (a: string, b: string) => {
+  const n = (s: string) => s.toLowerCase().replace(/\s*>\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const x = n(a);
+  const y = n(b);
+  if (x === y) return true;
+  // 「describe 이름 + 검사 이름」 꼴: 짧은 쪽이 세 낱말 이상일 때만 (「rejects」 하나로 아무 검사나 잇지 않게)
+  const [short, long] = x.length < y.length ? [x, y] : [y, x];
+  return short.split(' ').length >= 3 && long.endsWith(' ' + short);
+};
+
+/** 이 검사(이름)가 결과를 확인하지 않는 꼴인가 */
+export const cantFailTest = (name: string, weak: readonly WeakTest[]) =>
+  weak.some((w) => CANT_FAIL.has(w.kind) && !!w.full && (sameTestName(name, w.full) || sameTestName(name, w.title)));
 
 type Finding = { kind: WeakKind; node: ts.Node; detail?: string };
 
@@ -276,11 +292,14 @@ type Changed = { file: string; before: string | null; after: string | null };
  * 바뀐 검사 파일들에서 약한 검사를 찾는다. 새로 더한 검사는 모든 꼴을, 바뀐 검사는 이번 변경에서 생긴 줄의 꼴만 적는다
  * (전부터 있던 약한 줄은 이번 변경 탓이 아니다). 다른 파일로 옮긴 검사는 지운 것으로 치지 않는다.
  */
-export function weakTests(changed: Changed[]): WeakTest[] {
-  const out: WeakTest[] = [];
+export function weakTests(changed: Changed[], support: readonly { file: string; text: string }[] = []): WeakTest[] {
+  // 파이썬 검사 파일은 따로 본다 (0.31.0, weakpy.ts)
+  const py = changed.filter((c) => c.file.endsWith('.py'));
+  const out: WeakTest[] = py.length ? weakTestsPy(py, support) : [];
   const addedNames = new Set<string>();
   const removed: WeakTest[] = [];
   for (const c of changed) {
+    if (c.file.endsWith('.py')) continue;
     if (c.after === null) {
       for (const e of diffTestFile(c.file, c.before, null)) removed.push({ file: c.file, line: e.line, full: e.full, title: e.title, kind: 'removed' });
       continue;
@@ -342,6 +361,7 @@ const lineAt = (text: string, line: number) => text.split('\n')[line - 1]?.trim(
 const TEXT: Record<WeakKind, { ko: string; en: string; whyKo: string; whyEn: string }> = {
   'no-check': { ko: '확인 줄 없음', en: 'no check', whyKo: '코드를 부르기만 하고 결과를 확인하지 않는다 (오류가 날 때만 실패)', whyEn: 'it calls the code but checks no result (it fails only if something throws)' },
   'matcher-not-called': { ko: '괄호 없는 확인', en: 'check never called', whyKo: '확인 뒤에 () 가 없어 아무것도 확인하지 않는다', whyEn: 'the matcher has no (), so nothing is checked' },
+  'mock-typo': { ko: '없는 확인 이름', en: 'not a real mock check', whyKo: 'Mock 은 모르는 이름을 부르면 새 Mock(참)을 돌려줘, 이 확인은 늘 통과한다', whyEn: 'a Mock returns a new (truthy) Mock for a name it does not have, so this check always passes' },
   constant: { ko: '상수 확인', en: 'checks a constant', whyKo: '고정된 값끼리 견주어 늘 통과한다', whyEn: 'it compares fixed values, so it always passes' },
   'mock-echo': { ko: '가짜 값을 그대로 확인', en: 'checks its own mock', whyKo: '방금 정한 가짜 값을 돌려받아 확인한다 — 실제 코드는 돌지 않는다', whyEn: 'it checks the value it just gave the mock, not the real code' },
   'not-awaited': { ko: '기다리지 않는 확인', en: 'check not awaited', whyKo: '비동기 확인을 기다리지 않아 검사가 먼저 끝날 수 있다', whyEn: 'the async check is not awaited, so the test can finish first' },

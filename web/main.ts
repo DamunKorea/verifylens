@@ -34,8 +34,8 @@ const T: Record<string, { en: string; ko: string }> = {
   prLabel: { en: 'Or check a public GitHub pull request', ko: '또는 공개 GitHub PR 로 확인하기' },
   prGo: { en: 'Check PR', ko: 'PR 확인' },
   prHint: {
-    en: 'Your browser reads the PR description, the issues it closes and the changed TypeScript/JavaScript files straight from GitHub. Nothing goes to us. Public repositories only.',
-    ko: '브라우저가 GitHub 에서 PR 설명 · PR 이 닫는 이슈 · 바뀐 TypeScript/JavaScript 파일을 직접 읽습니다. 우리 쪽으로는 아무것도 가지 않습니다. 공개 저장소만 됩니다.',
+    en: 'Your browser reads the PR description, the issues it closes and the changed TypeScript/JavaScript files (and Python test files, for weak tests) straight from GitHub. Nothing goes to us. Public repositories only.',
+    ko: '브라우저가 GitHub 에서 PR 설명 · PR 이 닫는 이슈 · 바뀐 TypeScript/JavaScript 파일(약한 검사를 보려고 파이썬 검사 파일도)을 직접 읽습니다. 우리 쪽으로는 아무것도 가지 않습니다. 공개 저장소만 됩니다.',
   },
   prLoading: { en: 'Reading the pull request from GitHub…', ko: 'GitHub 에서 PR 을 읽는 중…' },
   prBadUrl: { en: 'Paste a pull request address such as https://github.com/owner/repo/pull/123.', ko: 'https://github.com/owner/repo/pull/123 같은 PR 주소를 붙여 넣어 주세요.' },
@@ -45,7 +45,11 @@ const T: Record<string, { en: string; ko: string }> = {
     ko: 'GitHub 는 로그인하지 않으면 한 시간에 60번까지만 읽게 해 주는데, 그 횟수를 다 썼습니다. {time} 뒤에 다시 해 보세요.',
   },
   prNetwork: { en: 'Could not reach GitHub: ', ko: 'GitHub 에 닿지 못했습니다: ' },
-  prNoCode: { en: 'This pull request changes no TypeScript or JavaScript file, so there is nothing to check.', ko: '이 PR 은 TypeScript · JavaScript 파일을 바꾸지 않아 확인할 것이 없습니다.' },
+  prNoCode: { en: 'This pull request changes no TypeScript or JavaScript file and no Python test file, so there is nothing to check.', ko: '이 PR 은 TypeScript · JavaScript 파일도, 파이썬 검사 파일도 바꾸지 않아 확인할 것이 없습니다.' },
+  prPython: {
+    en: 'Python: only the weak-test box is checked. Requirements are checked against TypeScript and JavaScript code only.',
+    ko: '파이썬: 약한 검사 칸만 봅니다. 요구사항은 TypeScript · JavaScript 코드에서만 확인합니다.',
+  },
   prHttp: { en: 'GitHub answered with an error: ', ko: 'GitHub 가 오류로 답했습니다: ' },
   prNoReqs: {
     en: 'No requirement list was found in the PR or the issues it closes. Write the requirements in 1. Requirements.',
@@ -65,7 +69,7 @@ const T: Record<string, { en: string; ko: string }> = {
     ko: '한 줄에 하나씩 적습니다. 필요하면 「| keywords: 코드에 나오는 영어 단어」를 붙입니다.',
   },
   codeLabel: { en: '2. Code', ko: '2. 코드' },
-  codeHint: { en: 'One TypeScript or JavaScript file. Edit it and the result updates.', ko: 'TypeScript나 JavaScript 파일 하나입니다. 고치면 결과가 바로 바뀝니다.' },
+  codeHint: { en: 'One TypeScript or JavaScript file (Python test files are read for weak tests only). Edit it and the result updates.', ko: 'TypeScript나 JavaScript 파일 하나입니다(파이썬 검사 파일은 약한 검사만 봅니다). 고치면 결과가 바로 바뀝니다.' },
   testLabel: { en: '3. Tests you ran (optional)', ko: '3. 돌린 테스트 (선택)' },
   testHint: {
     en: 'Test names and whether they passed. A requirement without a linked test stays Unverified.',
@@ -702,12 +706,15 @@ function renderPrInfo() {
     : `Read ${read} of ${pr.totalFiles} changed files${skipped ? ` (not read: ${skipped})` : ''}.`);
   // 출처 이름은 읽어 온 때의 언어로 만들어졌으므로 지금 언어로 맞춘다
   const sources = pr.sources.map((s) => (ko ? s.replace(/^issue /, '이슈 ').replace(/ title$/, ' 제목') : s.replace(/^이슈 /, 'issue ').replace(/ 제목$/, ' title'))).join(', ');
-  const from = el('p', undefined, pr.requirements.length
-    ? (ko ? `요구사항을 가져온 곳: ${sources}` : `Requirements from: ${sources}`)
-    : T.prNoReqs[lang]);
+  const from = el('p', undefined, !jsRead(pr)
+    ? T.prPython[lang]
+    : pr.requirements.length
+      ? (ko ? `요구사항을 가져온 곳: ${sources}` : `Requirements from: ${sources}`)
+      : T.prNoReqs[lang]);
   const share = el('a', undefined, T.prShare[lang]);
   share.href = `?pr=${encodeURIComponent(pr.url)}&lang=${lang}`;
-  const warn = el('p', 'prwarn', `${T.prTests[lang]} `);
+  // (파이썬 검사 파일만 읽은 PR 은 3번 칸에 검사를 넣지 않으므로 그 안내를 뺀다)
+  const warn = el('p', 'prwarn', jsRead(pr) ? `${T.prTests[lang]} ` : '');
   warn.append(share);
   prInfoEl.replaceChildren(head, files, from, warn);
 }
@@ -769,11 +776,13 @@ function reportRow(r: TryRow): HTMLElement {
 /** PR 의 테스트 파일에 있는 테스트 이름 (건너뛰는 것은 뺀다). 이 페이지는 돌리지 않으므로 「안 돌림」으로 둔다 */
 const MAX_PR_TESTS = 200;
 const TEST_PATH = /(\.test\.|\.spec\.|__tests__\/|(^|\/)tests?\/)/;
+/** PR 에서 TypeScript · JavaScript 파일을 읽었는가 (파이썬 검사 파일만 있으면 약한 검사 칸만 본다, 0.31.0) */
+const jsRead = (p: LoadedPr) => Object.keys(p.files).some((f) => !f.endsWith('.py'));
 function prTests(files: Record<string, string>): TryTest[] {
   const out: TryTest[] = [];
   const seen = new Set<string>();
   for (const [file, text] of Object.entries(files)) {
-    if (!TEST_PATH.test(file)) continue;
+    if (!TEST_PATH.test(file) || file.endsWith('.py')) continue;
     let blocks: ReturnType<typeof testBlocks>;
     try {
       blocks = testBlocks(file, text);
@@ -828,7 +837,8 @@ async function submitPr(address: string) {
   const header = lang === 'ko'
     ? `# ${got.sources.join(', ')}에서 가져왔습니다. 고치거나 더하면 결과가 바로 바뀝니다.`
     : `# Imported from ${got.sources.join(', ')}. Fix or add lines and the result updates.`;
-  reqsEl.value = got.requirements.length ? [header, ...got.requirements.map((r, i) => `- R${i + 1}: ${r}`)].join('\n') + '\n' : '';
+  // 파이썬 검사 파일만 읽은 PR 은 요구사항을 넣지 않는다 (판정할 코드가 없어 모두 「미확인」이 되므로)
+  reqsEl.value = got.requirements.length && jsRead(got) ? [header, ...got.requirements.map((r, i) => `- R${i + 1}: ${r}`)].join('\n') + '\n' : '';
   // 코드 칸: 검사가 아닌 파일을 먼저 늘어놓는다
   const names = Object.keys(got.files).sort((a, b) => Number(/(\.test\.|\.spec\.|__tests__\/|(^|\/)tests?\/)/.test(a)) - Number(/(\.test\.|\.spec\.|__tests__\/|(^|\/)tests?\/)/.test(b)) || a.localeCompare(b));
   filePickEl.replaceChildren(...names.map((n) => {

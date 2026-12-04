@@ -3,7 +3,7 @@ import { getLang } from './i18n.ts';
 import { boundaryShort, boundaryLine, undecidedLabel } from './numeric.ts';
 import { undecidedReasons } from './summary.ts';
 import { editText, suspicious } from './testedits.ts';
-import { CANT_FAIL, weakLabel } from './weaktests.ts';
+import { CANT_FAIL, cantFailTest, weakLabel } from './weaktests.ts';
 import { sentencePieces } from './readout.ts';
 
 // ---------------------------------------------------------------- 근거 사슬 (보는 곳마다 같은 그림)
@@ -68,6 +68,11 @@ export function chainSteps(report: Report, reqId: string, lang: 'ko' | 'en' = ge
   if (rr.cantFail && weak.length) {
     testText += ` · ${weakLabel(weak[0].kind, lang)}${weak.length > 1 ? ` (+${weak.length - 1})` : ''}`;
     testTone = 'miss';
+  } else if (rr.testStatus !== '통과' && rr.testStatus !== '실패' && linked[0] && cantFailTest(linked[0].name, weak)) {
+    // 돌리지 않은 검사가 결과를 확인하지 않는 꼴이면 돌려도 근거가 되지 않는다는 것을 같은 칸에 적는다
+    // (체험 페이지에서 위쪽 「약한 검사」 칸은 「확인하지 않음」, 요구사항 칸은 「안 돌림」만 말하던 어긋남 — 12/4 전체 점검)
+    const w = weak.find((x) => cantFailTest(linked[0].name, [x]))!;
+    testText += ` · ${weakLabel(w.kind, lang)}`;
   }
   let act: ChainStep;
   if (b && b.attempts !== null) {

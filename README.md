@@ -20,6 +20,8 @@ npx -y github:DamunKorea/verifylens weak
 
 It lists the tests your change added or changed that check no result (no check, `expect(true).toBe(true)`, a matcher without `()`, the value just given to a mock, an async check without `await`) or that it weakened. It exits with 1 when a test checks no result. The GitHub Action and the agent hook do the same when there is no requirements file.
 
+Python too (pytest and unittest, since 0.31.0): `assert True`, `m.assert_called_once` without `()`, `assert m.called_once_with(1)` (not a real mock check, so it always passes), a comparison without `assert`, and the rest of the same list. Requirement checking itself is TypeScript and JavaScript only.
+
 The AI says "Done, all requirements implemented", and **every test passes.** The requirement can still be unmet.
 
 ![A Different card from the browser page: the requirement says attempt 5, the code acts on attempt 6, and the test passes. The chain shows the requirement with what was read from it ("after 5 times", "looks for: lock, account, consecutive, failures"), the code line src/auth.ts:10 user.failures > 5, the passing test, and "attempt 6 (required 5), 1 late"; two rows of dots show where each acts.](docs/chain-card.png)
@@ -163,7 +165,7 @@ npx -y github:DamunKorea/verifylens ci --pr 123 --run-tests --lang en
 
 The requirements come from the pull request text and the issues it closes, read with your own `gh` (only the text; no requirements file needed). The code is read from your local git, and `--run-tests` runs your tests here (Vitest, Jest or node:test; or `--test-command "…"`) and uses the results. Your code does not leave your machine.
 
-**Weak tests are listed too.** Tests the change added or changed that check no result (no check, `expect(true).toBe(true)`, a matcher without `()`, the value just given to a mock, an async check without `await`, a check only inside `catch`) or that it weakened (a loosened or flipped check, a skipped or removed test). A requirement linked only to tests that check nothing is not counted as Verified. They are found by rules: lines that were already weak before the change are not listed.
+**Weak tests are listed too.** Tests the change added or changed that check no result (no check, `expect(true).toBe(true)`, a matcher without `()`, the value just given to a mock, an async check without `await`, a check only inside `catch`) or that it weakened (a loosened or flipped check, a skipped or removed test). A requirement linked only to tests that check nothing is not counted as Verified. They are found by rules: lines that were already weak before the change are not listed. Python test files (`test_*.py`, `*_test.py`) are read for weak tests too.
 
 From a clone of this repository, the same commands run as `node src/cli.ts …`:
 

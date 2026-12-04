@@ -25,6 +25,7 @@ import { undecidedReasons } from './summary.ts';
 import { undecidedLabel } from './numeric.ts';
 import { L, getLang, wOverall } from './i18n.ts';
 import { CANT_FAIL, weakLine } from './weaktests.ts';
+import { PY_TEST_FILE } from './weakpy.ts';
 import type { Overall, Report, ReqSummary, Requirement, ResultSet, TestCase, TestEdit, WeakTest } from './types.ts';
 import { allLenses, chainSteps, chainText, changedTestLine, changedTests, detectTestPlan, fetchPr, ghError, ghRunner, prSummary, requirementsFrom, summaryLine } from '../vscode/src/model.ts';
 import type { GhRun, Lens, SourceText } from '../vscode/src/model.ts';
@@ -166,10 +167,21 @@ function weakMessage(items: WeakTest[]): string {
     L('VerifyLens: 이번 변경의 검사 가운데 결과를 확인하지 않거나 약해진 것이 있습니다. 통과해도 요구사항을 확인했다는 뜻이 아닙니다.', 'VerifyLens: some tests in this change check no result, or were weakened. Passing them does not show the requirements are met.'),
     ...items.slice(0, 10).map((w) => `- ${weakLine(w, getLang())}${w.code ? `\n    ${w.code}` : ''}`),
     L(
-      '각 검사가 요구사항이 말하는 결과를 기대값으로 확인하게 고쳐 주세요(await 를 붙이고, 고정 값이나 방금 정한 가짜 값이 아니라 실제 코드의 결과를). 요구사항이 바뀐 것이라면 검사를 약하게 하기 전에 사용자에게 물어보세요.',
-      'Make each test check the result the requirement states as its expected value (await async checks, and check the real code’s result, not a fixed value or the value just given to a mock). If the requirement itself changed, ask the user before weakening a test.',
+      `각 검사가 요구사항이 말하는 결과를 기대값으로 확인하게 고쳐 주세요(${fixHints(items, 'ko')}). 요구사항이 바뀐 것이라면 검사를 약하게 하기 전에 사용자에게 물어보세요.`,
+      `Make each test check the result the requirement states as its expected value (${fixHints(items, 'en')}). If the requirement itself changed, ask the user before weakening a test.`,
     ),
   ].join('\n');
+}
+/** 고칠 방법: 나온 꼴에 맞는 것만 (파이썬 검사에 await 를 말하지 않게, 0.31.0) */
+function fixHints(items: WeakTest[], lang: 'ko' | 'en'): string {
+  const has = (k: WeakTest['kind']) => items.some((w) => w.kind === k);
+  const ko = lang === 'ko';
+  const out: string[] = [];
+  if (has('not-awaited')) out.push(ko ? 'await 를 붙이고' : 'await async checks');
+  if (has('matcher-not-called')) out.push(ko ? '확인 뒤에 () 를 붙이고' : 'call the check with ()');
+  if (has('mock-typo')) out.push(ko ? '있는 mock 확인(assert_called_once_with 등)을 쓰고' : 'use a real mock check such as assert_called_once_with');
+  out.push(ko ? '고정 값이나 방금 정한 가짜 값이 아니라 실제 코드의 결과를' : 'check the real code’s result, not a fixed value or the value just given to a mock');
+  return out.join(ko ? ', ' : ', and ');
 }
 
 /** 전에 실패한 검사를 적어 두는 파일 (git 폴더 안이라 커밋되지 않는다) */
@@ -317,7 +329,8 @@ function checkWeak(opts: Record<string, string>, hook: Hook | undefined, input: 
     return 0;
   };
   const repo = topLevel(dir);
-  if (hook && !uncommittedFiles(repo).some((f) => CODE_EXT.test(f))) return pass();
+  // (파이썬 검사 파일도 — 0.31.0)
+  if (hook && !uncommittedFiles(repo).some((f) => CODE_EXT.test(f) || PY_TEST_FILE.test(f))) return pass();
   const worktree = !!hook || opts.head === undefined;
   const base = pickBase(repo, opts.base, worktree);
   const set = analyzeResult({ key: 'A', repo, base, ref: worktree ? 'HEAD' : opts.head, worktree });

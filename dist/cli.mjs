@@ -303,7 +303,7 @@ function analyzeFile(file, content, changed) {
     [ts.SyntaxKind.ExclamationEqualsEqualsToken]: "!==",
     [ts.SyntaxKind.ExclamationEqualsToken]: "!=="
   };
-  const FLIP = { ">": "<", ">=": "<=", "<": ">", "<=": ">=", "===": "===", "!==": "!==" };
+  const FLIP2 = { ">": "<", ">=": "<=", "<": ">", "<=": ">=", "===": "===", "!==": "!==" };
   const NOT = { ">": "<=", ">=": "<", "<": ">=", "<=": ">", "===": "!==", "!==": "===" };
   const isCmp = (n) => ts.isBinaryExpression(n) && CMP[n.operatorToken.kind] !== void 0;
   const isFnLike = (n) => ts.isFunctionLike(n);
@@ -467,7 +467,7 @@ function analyzeFile(file, content, changed) {
     if (isPureNum(l) && isPureNum(r)) return null;
     if (isPureNum(l) || evalNum(r) === void 0 && evalNum(l) !== void 0) {
       [l, r] = [r, l];
-      op = FLIP[op];
+      op = FLIP2[op];
     }
     const lit = evalNum(r);
     let ref;
@@ -535,7 +535,7 @@ function analyzeFile(file, content, changed) {
     const edges = [];
     let truncated = false;
     let merges = [];
-    const norm2 = (t) => t.replace(/;$/, "").replace(/\s+/g, " ").trim();
+    const norm3 = (t) => t.replace(/;$/, "").replace(/\s+/g, " ").trim();
     const add = (kind, label, n, col, row, stmts = []) => {
       if (nodes.length >= MAX_FLOW_NODES) {
         truncated = true;
@@ -558,7 +558,7 @@ function analyzeFile(file, content, changed) {
       let terminal = false;
       const flush = () => {
         if (!pending.length) return;
-        const id = add("step", summarize2(pending), pending[0], col, r, pending.map((p) => norm2(p.getText(sf))));
+        const id = add("step", summarize2(pending), pending[0], col, r, pending.map((p) => norm3(p.getText(sf))));
         link(cur2, id, label);
         if (id >= 0) cur2 = id;
         label = void 0;
@@ -569,7 +569,7 @@ function analyzeFile(file, content, changed) {
         if (truncated) break;
         if (ts.isIfStatement(s)) {
           flush();
-          const d = add("decision", clip(s.expression.getText(sf), 30), s, col, r, [`if (${norm2(s.expression.getText(sf))})`]);
+          const d = add("decision", clip(s.expression.getText(sf), 30), s, col, r, [`if (${norm3(s.expression.getText(sf))})`]);
           link(cur2, d, label);
           label = void 0;
           if (d < 0) break;
@@ -580,7 +580,7 @@ function analyzeFile(file, content, changed) {
           r = Math.max(r + 1, res.nextRow);
         } else if (isTerminal(s)) {
           flush();
-          const id = add("end", clip(s.getText(sf).replace(/;$/, ""), 34), s, col, r, [norm2(s.getText(sf))]);
+          const id = add("end", clip(s.getText(sf).replace(/;$/, ""), 34), s, col, r, [norm3(s.getText(sf))]);
           link(cur2, id, label);
           r += 1;
           cur2 = id;
@@ -1999,6 +1999,453 @@ var init_testedits = __esm({
   }
 });
 
+// src/weakpy.ts
+function logicalLines(text) {
+  const out = [];
+  const src = text.replace(/\r\n?/g, "\n");
+  let i = 0;
+  let line = 1;
+  let depth = 0;
+  let code = "";
+  let raw = "";
+  let start = 1;
+  let indent = -1;
+  const flush = () => {
+    if (code.trim()) out.push({ line: start, indent: Math.max(indent, 0), code: code.replace(/\s+/g, " ").trim(), raw: raw.replace(/\s*\n\s*/g, " ").trim() });
+    code = "";
+    raw = "";
+    indent = -1;
+  };
+  while (i < src.length) {
+    const ch = src[i];
+    if (indent < 0) {
+      let w = 0;
+      let j = i;
+      while (j < src.length && (src[j] === " " || src[j] === "	")) {
+        w += src[j] === "	" ? 4 : 1;
+        j++;
+      }
+      if (src[j] === "\n" || src[j] === "#" || j >= src.length) {
+        const nl = src.indexOf("\n", j);
+        if (nl < 0) break;
+        i = nl + 1;
+        line++;
+        continue;
+      }
+      indent = w;
+      start = line;
+      i = j;
+      continue;
+    }
+    if (ch === "#") {
+      const nl = src.indexOf("\n", i);
+      i = nl < 0 ? src.length : nl;
+      continue;
+    }
+    const m = /^([rRbBuUfF]{0,2})('''|"""|'|")/.exec(src.slice(i, i + 5));
+    if (m && (m[1] === "" || !/\w/.test(src[i - 1] ?? ""))) {
+      const q = m[2];
+      let j = i + m[0].length;
+      let body = "";
+      while (j < src.length) {
+        if (src[j] === "\\") {
+          body += src.slice(j, j + 2);
+          if (src[j + 1] === "\n") line++;
+          j += 2;
+          continue;
+        }
+        if (src.startsWith(q, j)) break;
+        if (src[j] === "\n") {
+          if (q.length === 1) break;
+          line++;
+        }
+        body += src[j];
+        j++;
+      }
+      const end = src.startsWith(q, j) ? j + q.length : j;
+      raw += src.slice(i, end);
+      code += `${m[1]}${q[0]}${body.length ? "s" : ""}${q[0]}`;
+      i = end;
+      continue;
+    }
+    if (ch === "\\" && src[i + 1] === "\n") {
+      i += 2;
+      line++;
+      code += " ";
+      raw += " ";
+      continue;
+    }
+    if (ch === "\n") {
+      line++;
+      i++;
+      if (depth > 0) {
+        code += " ";
+        raw += "\n";
+        continue;
+      }
+      flush();
+      continue;
+    }
+    if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if (ch === ")" || ch === "]" || ch === "}") depth = Math.max(0, depth - 1);
+    code += ch;
+    raw += ch;
+    i++;
+  }
+  flush();
+  return out;
+}
+function pyTests(lines2) {
+  const tests = [];
+  const helpers = [];
+  const scope = [];
+  for (let k = 0; k < lines2.length; k++) {
+    const l = lines2[k];
+    while (scope.length && scope[scope.length - 1].indent >= l.indent) scope.pop();
+    const c = CLASS.exec(l.code);
+    if (c) {
+      scope.push({ indent: l.indent, kind: "class", name: c[1] });
+      continue;
+    }
+    const d = DEF.exec(l.code);
+    if (!d) continue;
+    const inFn = scope.some((s) => s.kind === "def");
+    let end = k + 1;
+    while (end < lines2.length && lines2[end].indent > l.indent) end++;
+    const body = lines2.slice(k + 1, end);
+    const tail = l.code.replace(/^[^:]*\)\s*(?:->[^:]*)?:/, "").trim();
+    if (tail) body.unshift({ ...l, code: tail, raw: tail });
+    const decorators = [];
+    for (let j = k - 1; j >= 0 && lines2[j].indent === l.indent && lines2[j].code.startsWith("@"); j--) decorators.unshift(lines2[j]);
+    const cls3 = [...scope].reverse().find((s) => s.kind === "class");
+    const fixture = decorators.some((x) => /^@(?:pytest\.)?fixture\b/.test(x.code));
+    if (!inFn && !fixture && /^test/.test(d[1])) tests.push({ name: d[1], full: cls3 ? `${cls3.name}::${d[1]}` : d[1], line: l.line, decorators, def: l, body });
+    else helpers.push({ name: d[1], body });
+    scope.push({ indent: l.indent, kind: "def", name: d[1] });
+  }
+  return { tests, helpers };
+}
+function checkingHelpers(helpers, seed = /* @__PURE__ */ new Set()) {
+  const set = new Set(seed);
+  for (let pass = 0; pass < 3; pass++)
+    for (const h of helpers) if (!set.has(h.name) && h.body.some((b) => isCheckLine(b.code, set, b.raw))) set.add(h.name);
+  return set;
+}
+function saysNoRaise(t) {
+  const first = t.body[0];
+  const doc = first && /^[rRbBuUfF]{0,2}("s?"|'s?')$/.test(first.code) ? first.raw : "";
+  if (!NO_RAISE_DOC.test(doc) && !NO_RAISE_NAME.test(t.name)) return false;
+  const top = Math.min(...t.body.map((b) => b.indent));
+  return !t.body.some((b, i) => {
+    const m = b.indent === top ? /^([A-Za-z]\w*)\s*(?::[^=]+)?=(?!=).*\(/.exec(b.code) : null;
+    return !!m && !t.body.slice(i + 1).some((x) => new RegExp(`\\b${m[1]}\\b`).test(x.code));
+  });
+}
+function importedTests(lines2) {
+  const out = /* @__PURE__ */ new Set();
+  for (const l of lines2) {
+    const m = /^from\s+([\w.]+)\s+import\s+\(?(.+?)\)?$/.exec(l.code);
+    if (!m || !/(?:^|\.)(?:test_\w*|\w*_test|tests?|conftest)$/.test(m[1])) continue;
+    for (const part of m[2].split(",")) {
+      const n = /^\s*(\w+)(?:\s+as\s+(\w+))?\s*$/.exec(part);
+      if (n && /^test_/.test(n[1])) out.add(n[2] ?? n[1]);
+    }
+  }
+  return out;
+}
+function findInPyTest(t, helpers) {
+  const out = [];
+  const stmts = t.body.filter((b) => !isDocOrPass(b.code));
+  const checks2 = stmts.filter((b) => isCheckLine(b.code, helpers, b.raw));
+  const warnsFail = t.decorators.some((d) => /\bfilterwarnings\s*\(\s*["']error/.test(d.raw));
+  for (const b of stmts) {
+    if (/^(?:assert\s+)?[\w.[\]'"]+\.assert_\w+\s*$/.test(b.code)) out.push({ kind: "matcher-not-called", line: b.line, code: b.raw });
+    else if (/^assert\s+(?:not\s+)?[\w.[\]]+\.(?:called_once_with|called_with|called_once|has_calls|any_call|called_once_with_args|not_called|has_been_called\w*)\s*\(/.test(b.code)) out.push({ kind: "mock-typo", line: b.line, code: b.raw });
+  }
+  for (const b of stmts) {
+    const a = /^assert\s*(.*)$/.exec(b.code);
+    if (!a) continue;
+    const e = a[1].trim();
+    if (/^(?:True|[1-9]\d*|[rRbBuUfF]{0,2}"s"|[rRbBuUfF]{0,2}'s')(?:\s*,.*)?$/.test(e) || /^\((?:[^()]|\([^()]*\))*,(?:[^()]|\([^()]*\))*\)(?:\s*,.*)?$/.test(e) || /^(\w+)\s+is\s+\1$/.test(e))
+      out.push({ kind: "constant", line: b.line, code: b.raw });
+  }
+  const given = /* @__PURE__ */ new Map();
+  for (const b of stmts) {
+    const r = /^([\w.]+)\.return_value\s*=\s*(.+)$/.exec(b.code) ?? /^([\w.]+)\s*=\s*(?:\w+\.)*(?:Magic|Async)?Mock\s*\(.*\breturn_value\s*=\s*([^,)]+)/.exec(b.code);
+    if (r) given.set(r[1], r[2].trim());
+  }
+  for (const b of stmts) {
+    for (const [name, v] of given) {
+      const n = name.replace(/\./g, "\\.");
+      const vv = v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`^assert\\s+${n}(?:\\s*\\([^)]*\\)|\\.return_value)\\s*==\\s*${vv}\\s*$|^assert\\s+${vv}\\s*==\\s*${n}(?:\\s*\\([^)]*\\)|\\.return_value)\\s*$`).test(b.code))
+        out.push({ kind: "mock-echo", line: b.line, code: b.raw });
+    }
+  }
+  if (checks2.length && !out.length) {
+    const body = t.body;
+    const top = body.length ? Math.min(...body.map((b) => b.indent)) : 0;
+    const inExcept = /* @__PURE__ */ new Set();
+    let tryFails = false;
+    for (let k = 0; k < body.length; k++) {
+      if (body[k].indent !== top) continue;
+      const block = [];
+      for (let j = k + 1; j < body.length && body[j].indent > top; j++) block.push(body[j]);
+      if (/^except\b/.test(body[k].code)) for (const b of block) inExcept.add(b);
+      else if (body[k].code === "try:" || body[k].code === "else:") {
+        if (block.some((b) => ALWAYS_FAIL.test(b.code) || /^raise\b/.test(b.code) || /\/\s*0(?![\w.])/.test(b.code))) tryFails = true;
+      }
+    }
+    const real = checks2.filter((c) => !(inExcept.has(c) && /^raise\b/.test(c.code)));
+    if (inExcept.size && !tryFails && real.length && real.every((c) => inExcept.has(c)) && !real.every((c) => ALWAYS_FAIL.test(c.code))) out.push({ kind: "catch-only", line: real[0].line, code: real[0].raw });
+  }
+  if (!checks2.length && !out.length && !warnsFail && !saysNoRaise(t)) {
+    const at = stmts.find((b) => bareCompare(b.code) || bareException(b.code));
+    out.push({ kind: "no-check", line: at?.line ?? t.line, code: (at ?? t.def).raw });
+  }
+  return out;
+}
+function topArgs(inner) {
+  const out = [];
+  let depth = 0;
+  let cur2 = "";
+  for (const ch of inner) {
+    if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) depth--;
+    if (ch === "," && depth === 0) {
+      out.push(cur2.trim());
+      cur2 = "";
+    } else cur2 += ch;
+  }
+  if (cur2.trim()) out.push(cur2.trim());
+  return out;
+}
+function checkShape(code) {
+  const r = /(?:^|\bwith\s+)(pytest\s*\.\s*raises|self\s*\.\s*assertRaises(?:Regex)?)\s*\(/.exec(code);
+  if (r) {
+    const inner = callInner(code, r.index + r[0].length - 1);
+    if (inner === null) return null;
+    const args2 = topArgs(inner);
+    const cls3 = args2[0] ?? "";
+    const pattern = /Regex$/.test(r[1]) || args2.some((a2) => /^match\s*=/.test(a2));
+    const rank2 = BROAD.test(cls3) ? 1 : pattern ? 3 : 2;
+    return { fam: "raises", key: "raises", op: "raises", rank: rank2, neg: false, label: `${r[1].replace(/\s+/g, "")}(${cls3}${pattern ? ", match" : ""})` };
+  }
+  const m = /^([\w.[\]]+)\.(assert_\w+)\s*\(/.exec(code);
+  if (m && m[2] in MOCK) return { fam: "mock", key: m[1], op: "called", rank: MOCK[m[2]], neg: /_not_/.test(m[2]), label: m[2] };
+  const u = /^self\s*\.\s*(assert\w+)\s*\(/.exec(code);
+  if (u && u[1] in UNITTEST) {
+    const inner = callInner(code, u[0].length - 1);
+    if (inner === null) return null;
+    const [op, rank2, neg2] = UNITTEST[u[1]];
+    return { fam: "value", key: norm(topArgs(inner)[0] ?? ""), op, rank: rank2, neg: neg2, label: u[1] };
+  }
+  const a = /^assert\s+(.*)$/.exec(code);
+  if (!a) return null;
+  let e = topArgs(a[1])[0] ?? "";
+  let neg = false;
+  if (/^not\s/.test(e)) {
+    neg = true;
+    e = e.replace(/^not\s+/, "");
+  }
+  const inst = /^isinstance\s*\(/.exec(e);
+  if (inst) {
+    const inner = callInner(e, inst[0].length - 1);
+    return { fam: "value", key: norm(topArgs(inner ?? "")[0] ?? ""), op: "isinstance", rank: 1, neg, label: `${neg ? "not " : ""}isinstance` };
+  }
+  for (const [re, name, rank2] of OPS) {
+    const hit = re.exec(` ${e} `);
+    if (!hit) continue;
+    const left = norm(` ${e} `.slice(0, hit.index));
+    const right = norm(` ${e} `.slice(hit.index + hit[0].length));
+    let op = name || hit[1];
+    let k = rank2;
+    if (right === "None" && (op === "is" || op === "is not")) [op, k] = op === "is" ? ["is None", 3] : ["is not None", 0];
+    return { fam: "value", key: left, op, rank: k, neg, label: `${neg ? "not " : ""}${op}` };
+  }
+  return { fam: "value", key: norm(e.replace(/\(.*$/, "")), op: "truthy", rank: 0, neg, label: neg ? "assert not x" : "assert x" };
+}
+function assertChanges(was, now) {
+  const out = [];
+  const nowText = new Set(now.body.map((b) => norm(b.code)));
+  const beforeText = new Set(was.body.map((b) => norm(b.code)));
+  const before = was.body.filter((b) => !nowText.has(norm(b.code))).map((b) => checkShape(b.code)).filter((s) => !!s);
+  const used = /* @__PURE__ */ new Set();
+  for (const b of now.body) {
+    if (beforeText.has(norm(b.code))) continue;
+    const s = checkShape(b.code);
+    if (!s) continue;
+    const o = before.find((x) => !used.has(x) && x.fam === s.fam && x.key === s.key);
+    if (!o) continue;
+    used.add(o);
+    const detail2 = `${o.label} \u2192 ${s.label}`;
+    if (o.op === s.op && o.neg !== s.neg) out.push({ line: b.line, detail: detail2, kind: "flipped" });
+    else if (FLIP[o.op] === s.op && o.neg === s.neg) out.push({ line: b.line, detail: detail2, kind: "flipped" });
+    else if (s.rank < o.rank && o.neg === s.neg) out.push({ line: b.line, detail: detail2, kind: "loosened" });
+  }
+  return out;
+}
+function similar2(a, b) {
+  const lines2 = (t) => new Set(t.body.filter((x2) => !isDocOrPass(x2.code)).map((x2) => norm(x2.raw)));
+  const x = lines2(a);
+  const y = lines2(b);
+  const both = [...x].filter((l) => y.has(l)).length;
+  return both >= 2 && 2 * both / (x.size + y.size) >= 0.5;
+}
+function weakTestsPy(changed, support = []) {
+  const out = [];
+  const addedNames = /* @__PURE__ */ new Set();
+  const removed = [];
+  const addedTests2 = [];
+  const supportTexts = [...support.map((s) => s.text), ...changed.filter((c) => !COLLECTED.test(c.file) && c.after !== null).map((c) => c.after)];
+  const shared = checkingHelpers(supportTexts.flatMap((t) => pyTests(logicalLines(t)).helpers));
+  for (const c of changed) {
+    if (!COLLECTED.test(c.file)) continue;
+    const nowLines = c.after === null ? null : logicalLines(c.after);
+    const wasLines = c.before === null ? null : logicalLines(c.before);
+    const now = nowLines && pyTests(nowLines);
+    const was = wasLines && pyTests(wasLines);
+    const old = new Map((was?.tests ?? []).map((t) => [t.full, t]));
+    if (now && nowLines) {
+      const helpers = checkingHelpers(now.helpers, /* @__PURE__ */ new Set([...shared, ...importedTests(nowLines)]));
+      const oldHelpers = was && wasLines ? checkingHelpers(was.helpers, /* @__PURE__ */ new Set([...shared, ...importedTests(wasLines)])) : shared;
+      const fresh = new Set(now.tests.map((t) => t.full));
+      for (const t of now.tests) {
+        const prev = old.get(t.full);
+        if (!prev) {
+          addedNames.add(t.full);
+          addedNames.add(t.name);
+          addedTests2.push(t);
+        }
+        if (prev && bodyKey(prev) === bodyKey(t)) continue;
+        const skip = skipMark(t);
+        if (skip) {
+          if (prev && !skipMark(prev)) out.push({ file: c.file, line: t.line, full: t.full, title: t.name, kind: "skipped", code: short(skip) });
+          continue;
+        }
+        const beforeLines = prev ? new Set([prev.def, ...prev.body].map((b) => norm(b.code))) : null;
+        const beforeKinds = prev ? new Set(findInPyTest(prev, oldHelpers).map((f) => f.kind)) : /* @__PURE__ */ new Set();
+        for (const f of findInPyTest(t, helpers)) {
+          if (beforeLines && f.kind === "no-check" && beforeKinds.has("no-check")) continue;
+          if (beforeLines && f.kind !== "no-check" && beforeLines.has(norm(t.body.find((b) => b.line === f.line)?.code ?? ""))) continue;
+          out.push({ file: c.file, line: f.line, full: t.full, title: t.name, kind: f.kind, code: short(f.code), ...f.detail ? { detail: f.detail } : {} });
+        }
+        if (prev) for (const ch of assertChanges(prev, t)) out.push({ file: c.file, line: ch.line, full: t.full, title: t.name, kind: ch.kind, detail: ch.detail });
+      }
+      for (const t of was?.tests ?? []) if (!fresh.has(t.full)) removed.push({ w: { file: c.file, line: t.line, full: t.full, title: t.name, kind: "removed" }, t });
+    } else for (const t of was?.tests ?? []) removed.push({ w: { file: c.file, line: t.line, full: t.full, title: t.name, kind: "removed" }, t });
+  }
+  const split = (name) => [...addedNames].some((n) => n.startsWith(`${name}_`));
+  const renamed = (t) => addedTests2.some((a) => similar2(t, a));
+  for (const r of removed) if (!addedNames.has(r.w.full) && !addedNames.has(r.w.title) && !split(r.w.title) && !renamed(r.t)) out.push(r.w);
+  return out;
+}
+var PY_TEST_FILE, DEF, CLASS, CHECK2, ALWAYS_FAIL, RAW_CHECK, isCheckLine, isDocOrPass, KEYWORD, topLevel2, bareCompare, bareException, NO_RAISE_DOC, NO_RAISE_NAME, norm, short, bodyKey, skipMark, OPS, UNITTEST, MOCK, callInner, BROAD, FLIP, COLLECTED, isPySupport;
+var init_weakpy = __esm({
+  "src/weakpy.ts"() {
+    PY_TEST_FILE = /(^|\/)(test_[^/]*|[^/]*_test)\.py$|(^|\/)tests?\/(.*\/)?[^/]*\.py$/;
+    DEF = /^(?:async\s+)?def\s+(\w+)\s*\(/;
+    CLASS = /^class\s+(\w+)/;
+    CHECK2 = /^assert\b|^raise\b|\bpytest\s*\.\s*(?:raises|warns|deprecated_call|fail)\s*\(|(?:^|[^\w.])raises\s*\(|\bself\s*\.\s*(?:assert\w*|fail\w*)\s*\(|\.\s*assert_\w+\s*\(|(?:^|[^\w])(?:\w+\.)*_*(?:assert|check|verify|expect|ensure)(?:_\w*|[A-Z]\w*)?\s*\(|(?:^|[^\w.])test_\w*\s*\.\s*test_\w+\s*\(/;
+    ALWAYS_FAIL = /^assert\s+(?:False|0|None)\b|\b(?:pytest\.fail|self\.fail\w*)\s*\(|^raise\s+(?:\w+\.)*AssertionError\b/;
+    RAW_CHECK = /\b(?:simplefilter|filterwarnings)\s*\(\s*(?:action\s*=\s*)?["']error["']|\bcatch_warnings\s*\([^)]*\baction\s*=\s*["']error["']|\bexec\s*\(.*\bassert\b/;
+    isCheckLine = (code, helpers, raw = "") => {
+      if (CHECK2.test(code) || RAW_CHECK.test(raw)) return true;
+      for (const m of code.matchAll(/(?:^|[^\w.])(?:self\s*\.\s*)?(\w+)\s*\(/g)) if (helpers.has(m[1])) return true;
+      return false;
+    };
+    isDocOrPass = (code) => /^(?:pass|\.\.\.)$/.test(code) || /^[rRbBuUfF]{0,2}("s?"|'s?')$/.test(code);
+    KEYWORD = /^(?:for|if|elif|else|while|with|return|yield|assert|raise|del|import|from|print|async|await|lambda|try|except|finally|def|class|global|nonlocal)\b/;
+    topLevel2 = (code) => {
+      let s = code;
+      for (let prev = ""; prev !== s; ) [prev, s] = [s, s.replace(/\([^()]*\)|\[[^[\]]*\]|\{[^{}]*\}/g, "()")];
+      return s;
+    };
+    bareCompare = (code) => {
+      const s = topLevel2(code);
+      return !KEYWORD.test(s) && !/(?<![=!<>])=(?!=)/.test(s) && /==|!=|<=|>=|\sis\s|\snot\s+in\s|\sin\s/.test(s);
+    };
+    bareException = (code) => /^(?:\w+\.)*[A-Z]\w*(?:Error|Exception)\s*\(/.test(code);
+    NO_RAISE_DOC = /\bnothing (?:happens|is raised|gets raised)\b|\bno (?:exception|error|warning)s? (?:is |are |gets |get )?(?:raised|thrown)\b|\b(?:does|do|should|must|will)(?:n't|\s+not)\s+(?:raise|throw|crash|fail|error|blow up)\b|\bwon't (?:raise|throw|crash|fail)\b|\bwithout (?:raising|throwing|crashing|errors?|exceptions?|an? (?:error|exception))\b|\bdoesn't cause an? (?:crash|error|exception)\b|\bis silent\b|\bsilent if\b|\b(?:is|are) (?:accepted|allowed|legal)\b|\bit'?s (?:possible|legal)\b/i;
+    NO_RAISE_NAME = /(?:^|_)(?:does_?not|doesnt|do_?not|dont|should_?not|never|wont)_(?:raise|throw|crash|fail|error)s?(?:_|$)|(?:^|_)no_(?:raise|error|exception|crash|warning)s?(?:_|$)|(?:^|_)(?:silent|silently|accepted|accepts|allowed|allows|smoke)(?:_|$)/;
+    norm = (s) => s.replace(/\s+/g, " ").trim();
+    short = (s) => s.length > 120 ? `${s.slice(0, 117)}\u2026` : s;
+    bodyKey = (t) => [...t.decorators, t.def, ...t.body].map((b) => norm(b.raw)).join("\n");
+    skipMark = (t) => {
+      const d = t.decorators.find((x) => /^@(?:pytest\.mark\.(?:skip|xfail)|unittest\.(?:skip|expectedFailure)|skip|xfail)\b(?!if)/.test(x.code));
+      if (d) return d.raw;
+      const first = t.body.find((b) => !isDocOrPass(b.code));
+      return first && /^(?:pytest\.skip|self\.skipTest)\s*\(/.test(first.code) ? first.raw : null;
+    };
+    OPS = [
+      [/\s(==)\s/, "==", 3],
+      [/\s(is not)\s/, "is not", 3],
+      [/\s(is)\s/, "is", 3],
+      [/\s(!=)\s/, "!=", 2],
+      [/\s(not in)\s/, "not in", 2],
+      [/\s(in)\s/, "in", 2],
+      [/\s(>=|<=|>|<)\s/, "", 1]
+    ];
+    UNITTEST = {
+      assertEqual: ["==", 3, false],
+      assertEquals: ["==", 3, false],
+      assertDictEqual: ["==", 3, false],
+      assertListEqual: ["==", 3, false],
+      assertTupleEqual: ["==", 3, false],
+      assertSetEqual: ["==", 3, false],
+      assertSequenceEqual: ["==", 3, false],
+      assertMultiLineEqual: ["==", 3, false],
+      assertCountEqual: ["==", 3, false],
+      assertAlmostEqual: ["\u2248", 2, false],
+      assertNotEqual: ["!=", 2, false],
+      assertIs: ["is", 3, false],
+      assertIsNot: ["is not", 3, false],
+      assertIsNone: ["is None", 3, false],
+      assertIsNotNone: ["is not None", 0, false],
+      assertIn: ["in", 2, false],
+      assertNotIn: ["not in", 2, false],
+      assertRegex: ["matches", 2, false],
+      assertNotRegex: ["matches", 2, true],
+      assertGreater: [">", 1, false],
+      assertGreaterEqual: [">=", 1, false],
+      assertLess: ["<", 1, false],
+      assertLessEqual: ["<=", 1, false],
+      assertIsInstance: ["isinstance", 1, false],
+      assertNotIsInstance: ["isinstance", 1, true],
+      assertTrue: ["truthy", 0, false],
+      assertFalse: ["truthy", 0, true]
+    };
+    MOCK = {
+      assert_called_once_with: 3,
+      assert_awaited_once_with: 3,
+      assert_called_with: 2,
+      assert_awaited_with: 2,
+      assert_has_calls: 2,
+      assert_any_call: 2,
+      assert_has_awaits: 2,
+      assert_any_await: 2,
+      assert_called_once: 2,
+      assert_awaited_once: 2,
+      assert_called: 1,
+      assert_awaited: 1,
+      assert_not_called: 1,
+      assert_not_awaited: 1
+    };
+    callInner = (code, at) => {
+      let depth = 0;
+      for (let i = at; i < code.length; i++) {
+        if (code[i] === "(") depth++;
+        else if (code[i] === ")" && --depth === 0) return code.slice(at + 1, i);
+      }
+      return null;
+    };
+    BROAD = /^(?:builtins\.)?(?:Exception|BaseException)$/;
+    FLIP = { "==": "!=", "!=": "==", is: "is not", "is not": "is", in: "not in", "not in": "in", "is None": "is not None", "is not None": "is None" };
+    COLLECTED = /(^|\/)(test[^/]*|[^/]*_test)\.py$/;
+    isPySupport = (f) => /(^|\/)conftest\.py$/.test(f) || PY_TEST_FILE.test(f) && !COLLECTED.test(f);
+  }
+});
+
 // src/weaktests.ts
 import ts3 from "typescript";
 function isConstant(e) {
@@ -2029,7 +2476,7 @@ function chainNames(e) {
     } else return out;
   }
 }
-function checkingHelpers(sf) {
+function checkingHelpers2(sf) {
   const out = /* @__PURE__ */ new Set();
   const has = (n) => /\bexpect\s*\(|\bassert(?:\.\w+)?\s*\(|\.should\b|\bthrow\b/.test(n.getText(sf));
   const visit = (n) => {
@@ -2065,7 +2512,7 @@ function findInTest(sf, call, helpers) {
   const bodyText = body.body.getText(sf);
   if (/@ts-expect-error/.test(bodyText)) checks2++;
   const mockValue = /* @__PURE__ */ new Map();
-  const setMock = (key, value, async) => mockValue.set(norm(key), { value: norm(value.getText(sf)), async });
+  const setMock = (key, value, async) => mockValue.set(norm2(key), { value: norm2(value.getText(sf)), async });
   const mockKey = (e) => {
     if (ts3.isIdentifier(e) || ts3.isPropertyAccessExpression(e)) return e.getText(sf);
     if (ts3.isCallExpression(e)) {
@@ -2113,9 +2560,9 @@ function findInTest(sf, call, helpers) {
         let inner2 = subject;
         while (inner2 && (ts3.isAwaitExpression(inner2) || ts3.isParenthesizedExpression(inner2))) inner2 = inner2.expression;
         if (inner2 && ts3.isCallExpression(inner2)) {
-          const mv = mockValue.get(norm(inner2.expression.getText(sf)));
+          const mv = mockValue.get(norm2(inner2.expression.getText(sf)));
           const expected = n.arguments[0];
-          if (mv && expected && norm(expected.getText(sf)) === mv.value) out.push({ kind: "mock-echo", node: n, detail: mv.value });
+          if (mv && expected && norm2(expected.getText(sf)) === mv.value) out.push({ kind: "mock-echo", node: n, detail: mv.value });
         }
       }
       if (ts3.isExpressionStatement(n.parent) && n.parent.expression === n) {
@@ -2189,11 +2636,13 @@ function matcherChange(from, to) {
   if (ra && rb && rb < ra) return "loosened";
   return null;
 }
-function weakTests(changed) {
-  const out = [];
+function weakTests(changed, support = []) {
+  const py = changed.filter((c) => c.file.endsWith(".py"));
+  const out = py.length ? weakTestsPy(py, support) : [];
   const addedNames = /* @__PURE__ */ new Set();
   const removed = [];
   for (const c of changed) {
+    if (c.file.endsWith(".py")) continue;
     if (c.after === null) {
       for (const e of diffTestFile(c.file, c.before, null)) removed.push({ file: c.file, line: e.line, full: e.full, title: e.title, kind: "removed" });
       continue;
@@ -2207,8 +2656,8 @@ function weakTests(changed) {
       continue;
     }
     const old = new Map((beforeSf ? testCalls(beforeSf) : []).map((b) => [b.full, b]));
-    const helpers = checkingHelpers(sf);
-    const oldHelpers = beforeSf ? checkingHelpers(beforeSf) : /* @__PURE__ */ new Set();
+    const helpers = checkingHelpers2(sf);
+    const oldHelpers = beforeSf ? checkingHelpers2(beforeSf) : /* @__PURE__ */ new Set();
     for (const b of testCalls(sf)) {
       if (b.skipped) continue;
       const was = old.get(b.full);
@@ -2217,22 +2666,22 @@ function weakTests(changed) {
         addedNames.add(b.title);
       }
       if (was && was.node.getText(beforeSf) === b.node.getText(sf)) continue;
-      const before = was ? new Set(was.node.getText(beforeSf).split("\n").map((x) => norm(x))) : null;
+      const before = was ? new Set(was.node.getText(beforeSf).split("\n").map((x) => norm2(x))) : null;
       const beforeKinds = was ? new Set(findInTest(beforeSf, was.node, oldHelpers).map((f) => f.kind)) : /* @__PURE__ */ new Set();
       for (const f of findInTest(sf, b.node, helpers)) {
         if (before && f.kind === "no-check" && beforeKinds.has("no-check")) continue;
-        if (before && f.kind !== "no-check" && before.has(norm(lineText(sf, f.node)))) continue;
-        out.push({ file: c.file, line: lineOf(sf, f.node), full: b.full, title: b.title, kind: f.kind, code: short(f.kind === "no-check" ? lineText(sf, b.node) : lineText(sf, f.node)), ...f.detail ? { detail: f.detail } : {} });
+        if (before && f.kind !== "no-check" && before.has(norm2(lineText(sf, f.node)))) continue;
+        out.push({ file: c.file, line: lineOf(sf, f.node), full: b.full, title: b.title, kind: f.kind, code: short2(f.kind === "no-check" ? lineText(sf, b.node) : lineText(sf, f.node)), ...f.detail ? { detail: f.detail } : {} });
       }
     }
-    const oldMocks = new Set((beforeSf ? mocksSubject(c.file, beforeSf) : []).map((n) => norm(n.getText(beforeSf))));
+    const oldMocks = new Set((beforeSf ? mocksSubject(c.file, beforeSf) : []).map((n) => norm2(n.getText(beforeSf))));
     for (const n of mocksSubject(c.file, sf)) {
-      if (oldMocks.has(norm(n.getText(sf)))) continue;
-      out.push({ file: c.file, line: lineOf(sf, n), full: "", title: "", kind: "mocks-subject", code: short(lineText(sf, n)) });
+      if (oldMocks.has(norm2(n.getText(sf)))) continue;
+      out.push({ file: c.file, line: lineOf(sf, n), full: "", title: "", kind: "mocks-subject", code: short2(lineText(sf, n)) });
     }
     for (const e of diffTestFile(c.file, c.before, c.after)) {
       if (e.kind === "removed") removed.push({ file: c.file, line: e.line, full: e.full, title: e.title, kind: "removed" });
-      else if (e.kind === "skipped") out.push({ file: c.file, line: e.line, full: e.full, title: e.title, kind: "skipped", code: short(lineAt(c.after, e.line)) });
+      else if (e.kind === "skipped") out.push({ file: c.file, line: e.line, full: e.full, title: e.title, kind: "skipped", code: short2(lineAt(c.after, e.line)) });
       else
         for (const v of e.values) {
           const k = matcherChange(v.from, v.to);
@@ -2248,27 +2697,38 @@ function weakLine(w, lang) {
   const detail2 = w.detail && (w.kind === "loosened" || w.kind === "flipped") ? ` (${w.detail})` : "";
   return `${w.file}:${w.line}${name} \u2014 ${weakLabel(w.kind, lang)}${detail2}: ${weakWhy(w.kind, lang)}`;
 }
-var CANT_FAIL, isFn, MATCHER, CHECK_CALLEE, T_NOT_CHECK, lineOf, lineText, norm, stem2, STRICT, PARTIAL, LOOSE, short, lineAt, TEXT, weakLabel, weakWhy;
+var CANT_FAIL, sameTestName, cantFailTest, isFn, MATCHER, CHECK_CALLEE, T_NOT_CHECK, lineOf, lineText, norm2, stem2, STRICT, PARTIAL, LOOSE, short2, lineAt, TEXT, weakLabel, weakWhy;
 var init_weaktests = __esm({
   "src/weaktests.ts"() {
     init_testedits();
-    CANT_FAIL = /* @__PURE__ */ new Set(["no-check", "matcher-not-called", "constant", "mock-echo", "not-awaited"]);
+    init_weakpy();
+    CANT_FAIL = /* @__PURE__ */ new Set(["no-check", "matcher-not-called", "mock-typo", "constant", "mock-echo", "not-awaited"]);
+    sameTestName = (a, b) => {
+      const n = (s) => s.toLowerCase().replace(/\s*>\s*/g, " ").replace(/\s+/g, " ").trim();
+      const x = n(a);
+      const y = n(b);
+      if (x === y) return true;
+      const [short3, long] = x.length < y.length ? [x, y] : [y, x];
+      return short3.split(" ").length >= 3 && long.endsWith(" " + short3);
+    };
+    cantFailTest = (name, weak) => weak.some((w) => CANT_FAIL.has(w.kind) && !!w.full && (sameTestName(name, w.full) || sameTestName(name, w.title)));
     isFn = (n) => !!n && (ts3.isArrowFunction(n) || ts3.isFunctionExpression(n));
     MATCHER = /^to[A-Z]\w*$/;
     CHECK_CALLEE = /^(?:expect|assert|should|expectTypeOf|assertType)\b|^(?:expect|assert|verify|ensure|should)[A-Z]\w*$|\.(?:expect|should|assert)\b|^(?:sinon|chai)\.(?:assert|expect)\b/;
     T_NOT_CHECK = /^(?:pass|plan|log|teardown|context|timeout|skip|todo|diagnostic|test|before|beforeEach|after|afterEach|mock|title|name|signal|runOnly|fail)$/;
     lineOf = (sf, n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
     lineText = (sf, n) => sf.text.split("\n")[lineOf(sf, n) - 1]?.trim() ?? "";
-    norm = (s) => s.replace(/\s+/g, " ").trim();
+    norm2 = (s) => s.replace(/\s+/g, " ").trim();
     stem2 = (p) => p.replace(/\\/g, "/").replace(/\/index(?:\.\w+)?$/, "").split("/").pop().replace(/\.(?:m|c)?[jt]sx?$/, "").replace(/\.(?:test|spec)$/, "");
     STRICT = /* @__PURE__ */ new Set(["toBe", "toEqual", "toStrictEqual", "toHaveBeenCalledWith", "toHaveBeenNthCalledWith", "toHaveBeenLastCalledWith", "toHaveBeenCalledOnceWith", "toHaveBeenCalledTimes", "toHaveLength", "toBeNull", "toBeUndefined", "toBeNaN", "toMatchSnapshot", "toMatchInlineSnapshot", "toThrowErrorMatchingSnapshot", "toThrowErrorMatchingInlineSnapshot"]);
     PARTIAL = /* @__PURE__ */ new Set(["toMatchObject", "toContain", "toContainEqual", "toMatch", "toBeCloseTo", "toBeInstanceOf", "toHaveBeenCalledOnce", "toHaveProperty", "toThrow", "toThrowError"]);
     LOOSE = /* @__PURE__ */ new Set(["toBeGreaterThan", "toBeGreaterThanOrEqual", "toBeLessThan", "toBeLessThanOrEqual", "toBeTruthy", "toBeFalsy", "toBeDefined", "toHaveBeenCalled", "toBeTypeOf"]);
-    short = (s) => s.length > 120 ? `${s.slice(0, 117)}\u2026` : s;
+    short2 = (s) => s.length > 120 ? `${s.slice(0, 117)}\u2026` : s;
     lineAt = (text, line) => text.split("\n")[line - 1]?.trim() ?? "";
     TEXT = {
       "no-check": { ko: "\uD655\uC778 \uC904 \uC5C6\uC74C", en: "no check", whyKo: "\uCF54\uB4DC\uB97C \uBD80\uB974\uAE30\uB9CC \uD558\uACE0 \uACB0\uACFC\uB97C \uD655\uC778\uD558\uC9C0 \uC54A\uB294\uB2E4 (\uC624\uB958\uAC00 \uB0A0 \uB54C\uB9CC \uC2E4\uD328)", whyEn: "it calls the code but checks no result (it fails only if something throws)" },
       "matcher-not-called": { ko: "\uAD04\uD638 \uC5C6\uB294 \uD655\uC778", en: "check never called", whyKo: "\uD655\uC778 \uB4A4\uC5D0 () \uAC00 \uC5C6\uC5B4 \uC544\uBB34\uAC83\uB3C4 \uD655\uC778\uD558\uC9C0 \uC54A\uB294\uB2E4", whyEn: "the matcher has no (), so nothing is checked" },
+      "mock-typo": { ko: "\uC5C6\uB294 \uD655\uC778 \uC774\uB984", en: "not a real mock check", whyKo: "Mock \uC740 \uBAA8\uB974\uB294 \uC774\uB984\uC744 \uBD80\uB974\uBA74 \uC0C8 Mock(\uCC38)\uC744 \uB3CC\uB824\uC918, \uC774 \uD655\uC778\uC740 \uB298 \uD1B5\uACFC\uD55C\uB2E4", whyEn: "a Mock returns a new (truthy) Mock for a name it does not have, so this check always passes" },
       constant: { ko: "\uC0C1\uC218 \uD655\uC778", en: "checks a constant", whyKo: "\uACE0\uC815\uB41C \uAC12\uB07C\uB9AC \uACAC\uC8FC\uC5B4 \uB298 \uD1B5\uACFC\uD55C\uB2E4", whyEn: "it compares fixed values, so it always passes" },
       "mock-echo": { ko: "\uAC00\uC9DC \uAC12\uC744 \uADF8\uB300\uB85C \uD655\uC778", en: "checks its own mock", whyKo: "\uBC29\uAE08 \uC815\uD55C \uAC00\uC9DC \uAC12\uC744 \uB3CC\uB824\uBC1B\uC544 \uD655\uC778\uD55C\uB2E4 \u2014 \uC2E4\uC81C \uCF54\uB4DC\uB294 \uB3CC\uC9C0 \uC54A\uB294\uB2E4", whyEn: "it checks the value it just gave the mock, not the real code" },
       "not-awaited": { ko: "\uAE30\uB2E4\uB9AC\uC9C0 \uC54A\uB294 \uD655\uC778", en: "check not awaited", whyKo: "\uBE44\uB3D9\uAE30 \uD655\uC778\uC744 \uAE30\uB2E4\uB9AC\uC9C0 \uC54A\uC544 \uAC80\uC0AC\uAC00 \uBA3C\uC800 \uB05D\uB0A0 \uC218 \uC788\uB2E4", whyEn: "the async check is not awaited, so the test can finish first" },
@@ -2635,20 +3095,23 @@ function analyzeResult(opts) {
   try {
     const fork = opts.worktree ? from : mergeBase(repo, base2, ref);
     const isTest = (f) => CODE_EXT.test(f) && TEST_FILE.test(f);
-    const all = (opts.worktree ? changedPaths(repo, fork, void 0, true) : changedPaths(repo, base2, ref, true)).filter((p) => isTest(p.path)).map((p) => ({ file: p.path, before: p.added ? null : showFile(repo, fork, p.old), after: p.deleted ? null : read(p.path), added: !!p.added }));
+    const isWeakFile = (f) => isTest(f) || PY_TEST_FILE.test(f);
+    const all = (opts.worktree ? changedPaths(repo, fork, void 0, true) : changedPaths(repo, base2, ref, true)).filter((p) => isWeakFile(p.path)).map((p) => ({ file: p.path, before: p.added ? null : showFile(repo, fork, p.old), after: p.deleted ? null : read(p.path), added: !!p.added }));
     if (opts.worktree) {
-      for (const f of untrackedFiles(repo)) if (isTest(f) && !all.some((c) => c.file === f)) all.push({ file: f, before: null, after: read(f), added: true });
+      for (const f of untrackedFiles(repo)) if (isWeakFile(f) && !all.some((c) => c.file === f)) all.push({ file: f, before: null, after: read(f), added: true });
     }
-    const changed = opts.prScope ? all : all.filter((c) => !c.added);
+    const js = all.filter((c) => isTest(c.file));
+    const changed = opts.prScope ? js : js.filter((c) => !c.added);
     const others = () => allFiles.filter((f) => isTest(f) && !changed.some((c) => c.file === f)).map((f) => ({ file: f, text: read(f) })).filter((x) => x.text !== null);
     testEdits.push(...diffTestFiles(changed, others));
     added.push(...addedTests(changed));
-    weak.push(...weakTests(all));
+    const support = all.some((c) => c.file.endsWith(".py")) ? allFiles.filter((f) => isPySupport(f) && !all.some((c) => c.file === f)).slice(0, 200).map((f) => ({ file: f, text: read(f) })).filter((x) => x.text !== null) : [];
+    weak.push(...weakTests(all, support));
   } catch {
   }
   let wip;
   if (opts.worktree) {
-    const dirty = uncommittedFiles(repo).filter((f) => CODE_EXT.test(f)).sort();
+    const dirty = uncommittedFiles(repo).filter((f) => CODE_EXT.test(f) || PY_TEST_FILE.test(f)).sort();
     if (dirty.length) {
       const h = createHash("sha1");
       for (const f of dirty) h.update(f).update("\0").update(read(f) ?? "").update("\0");
@@ -3033,7 +3496,7 @@ function mapTests(req, tests, ev) {
     const names = /* @__PURE__ */ new Set([...tokenize(normalizePhrases(plainNumbers(t.name))), ...conceptsFor(t.name).flat()]);
     const nums = namedNumbers(t.name);
     const firstRejected = (c, n) => NEGATIVE_TEST.test(t.name) && (c.rel === "lte" && n === c.value + 1 || c.rel === "lt" && n === c.value);
-    return req.constraints.some((c) => nums.some((n) => matchScale(c, n) !== null || firstRejected(c, n))) && req.concepts.some((g) => g.some((x) => !BROAD.has(x) && names.has(x)));
+    return req.constraints.some((c) => nums.some((n) => matchScale(c, n) !== null || firstRejected(c, n))) && req.concepts.some((g) => g.some((x) => !BROAD2.has(x) && names.has(x)));
   };
   const deciding = ev.status === "\uBC1C\uACAC" && ev.unit?.kind === "condition" && !req.constraints.length;
   const testWords = (name) => /* @__PURE__ */ new Set([...tokenize(normalizePhrases(plainNumbers(name))), ...conceptsFor(name).flat()]);
@@ -3043,7 +3506,7 @@ function mapTests(req, tests, ev) {
     const names = testWords(t.name);
     const code = new Set(ev.unit.tokens);
     const words2 = /* @__PURE__ */ new Set([...req.tokens, ...req.concepts.flat()]);
-    const shared = [...names].some((x) => code.has(x) && words2.has(x) && !BROAD.has(x));
+    const shared = [...names].some((x) => code.has(x) && words2.has(x) && !BROAD2.has(x));
     const covered = req.concepts.filter((g) => g.some((x) => names.has(x))).length;
     return shared && covered >= 2 && covered * 2 >= req.concepts.length && (!req.guardCue || NEGATIVE_TEST.test(t.name));
   };
@@ -3063,7 +3526,7 @@ function mapTests(req, tests, ev) {
     const covered = real.filter((g) => g.some((x) => names.has(x)) || uniqueSaid && g.includes(UNIQUE)).length;
     if (covered < 2) return false;
     if (covered / real.length >= 2 / 3) return true;
-    const agreesWithCode = !!evWords && [...names].some((x) => reqWords.has(x) && evWords.has(x) && !BROAD.has(x) && !FILLER.has(x));
+    const agreesWithCode = !!evWords && [...names].some((x) => reqWords.has(x) && evWords.has(x) && !BROAD2.has(x) && !FILLER.has(x));
     const numbersSettled = !req.numbers.length || settled;
     return numbersSettled && covered * 2 >= real.length && agreesWithCode;
   };
@@ -3091,7 +3554,7 @@ function ownTests(req, s, ev) {
   const settled = !!ev.boundaries?.length && ev.boundaries.every((b) => b.ok === true);
   if (req.numbers.length && !settled) return [];
   const evFile = ev.unit.file;
-  const real = (x) => !BROAD.has(x) && !FILLER.has(x);
+  const real = (x) => !BROAD2.has(x) && !FILLER.has(x);
   const words2 = new Set([...req.tokens, ...req.concepts.flat()].filter(real));
   const evWords = new Set([...ev.unit.condTokens ?? ev.unit.tokens, ...tokenize(ev.unit.fn ?? "")].filter(real));
   const picked = s.addedTests.filter((a) => {
@@ -3105,7 +3568,7 @@ function ownTests(req, s, ev) {
 }
 function lookTests(req, s, ev, linked) {
   if (!s.prScope || !s.addedTests?.length) return void 0;
-  const real = (x) => !BROAD.has(x) && !FILLER.has(x);
+  const real = (x) => !BROAD2.has(x) && !FILLER.has(x);
   const words2 = new Set([...req.tokens, ...req.concepts.flat()].filter(real));
   const overlap = (a) => new Set([...tokenize(normalizePhrases(plainNumbers(a.full))), ...conceptsFor(a.full).flat()].filter((x) => words2.has(x))).size;
   const fresh = s.addedTests.filter((a) => !linked.some((t) => sameTestName(t.name, a.full) || sameTestName(t.name, a.title)));
@@ -3192,7 +3655,7 @@ function summarize(req, sets) {
   if (overall === "\uD655\uC778\uB428" && evs.some((e) => e.cantFail)) overall = "\uBBF8\uD655\uC778";
   return { req, relation, overall, notes };
 }
-var CODE_EXT, TEST_FILE, litMatches, leftHits, COUNTED, COUNT_LEFT, PERIOD_UNITS, fitsUnit, numberPart, BODY_WEIGHT, SAME_THING, sameThing, SOURCE_RANK, GENERIC, MEASURE, FILLER, UNIQUE, PER_PERIOD, PERIOD_NAME, TIME_CMP, SAME_AGAIN, FIXED_REQ, FIXED_MONEY, TWICE_TEST, isUniqueReq, DUP_GUARD, ERROR_TEXT, STRONG_DUP, STATE_LIT, IRREGULAR, ACTION_REQ, ACTION_VERBS, NOT_STATE, STATE_LEAD, STATE_WHO, subjectOf, AGE, WEAK_NAME, TIME_UNIT, TIME_NAME, TIME_WORDS, QUALIFIER, nameCore, sameName, conflictSay, severity, ORD_EN, ORD_KO, NEGATIVE_TEST, plainNumbers, WORD_NUMBER, ORDINAL, namedNumbers, LIMIT_TEST, BROAD, sameTestName, stemOf, dirOf, joinPath;
+var CODE_EXT, TEST_FILE, litMatches, leftHits, COUNTED, COUNT_LEFT, PERIOD_UNITS, fitsUnit, numberPart, BODY_WEIGHT, SAME_THING, sameThing, SOURCE_RANK, GENERIC, MEASURE, FILLER, UNIQUE, PER_PERIOD, PERIOD_NAME, TIME_CMP, SAME_AGAIN, FIXED_REQ, FIXED_MONEY, TWICE_TEST, isUniqueReq, DUP_GUARD, ERROR_TEXT, STRONG_DUP, STATE_LIT, IRREGULAR, ACTION_REQ, ACTION_VERBS, NOT_STATE, STATE_LEAD, STATE_WHO, subjectOf, AGE, WEAK_NAME, TIME_UNIT, TIME_NAME, TIME_WORDS, QUALIFIER, nameCore, sameName, conflictSay, severity, ORD_EN, ORD_KO, NEGATIVE_TEST, plainNumbers, WORD_NUMBER, ORDINAL, namedNumbers, LIMIT_TEST, BROAD2, stemOf, dirOf, joinPath;
 var init_engine = __esm({
   "src/engine.ts"() {
     init_analyze();
@@ -3201,6 +3664,7 @@ var init_engine = __esm({
     init_tests();
     init_testedits();
     init_weaktests();
+    init_weakpy();
     init_tokens();
     init_glossary();
     init_i18n();
@@ -3280,15 +3744,7 @@ var init_engine = __esm({
     ORDINAL = { first: "1", second: "2", third: "3", fourth: "4", fifth: "5", sixth: "6", seventh: "7", eighth: "8", ninth: "9", tenth: "10" };
     namedNumbers = (name) => [...plainNumbers(name).replace(/\b(a|an|the)\s+(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/gi, (_w, a, o) => `${a} ${ORDINAL[o.toLowerCase()]}`).replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, (w) => WORD_NUMBER[w.toLowerCase()]).matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0])).concat(ordinals(name));
     LIMIT_TEST = /limit|too many|exceed|\bmax|at most|up to|quota|throttl|rate|한도|초과|넘|최대|까지|제한/i;
-    BROAD = /* @__PURE__ */ new Set([...GENERIC, ...["maximum", "cap", "minimum", "counter", "time", "day", "minute", "hour", "second", "sec", "ms", "duration", "window", "period"].map(stem)]);
-    sameTestName = (a, b) => {
-      const n = (s) => s.toLowerCase().replace(/\s*>\s*/g, " ").replace(/\s+/g, " ").trim();
-      const x = n(a);
-      const y = n(b);
-      if (x === y) return true;
-      const [short2, long] = x.length < y.length ? [x, y] : [y, x];
-      return short2.split(" ").length >= 3 && long.endsWith(" " + short2);
-    };
+    BROAD2 = /* @__PURE__ */ new Set([...GENERIC, ...["maximum", "cap", "minimum", "counter", "time", "day", "minute", "hour", "second", "sec", "ms", "duration", "window", "period"].map(stem)]);
     stemOf = (p) => p.replace(/^.*\//, "").replace(/\.(?:test|spec)(?=\.)/, "").replace(/\.[^.]+$/, "");
     dirOf = (p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
     joinPath = (dir, spec) => {
@@ -3806,6 +4262,9 @@ function chainSteps(report, reqId, lang = getLang(), setIndex = 0) {
   if (rr.cantFail && weak.length) {
     testText += ` \xB7 ${weakLabel(weak[0].kind, lang)}${weak.length > 1 ? ` (+${weak.length - 1})` : ""}`;
     testTone = "miss";
+  } else if (rr.testStatus !== "\uD1B5\uACFC" && rr.testStatus !== "\uC2E4\uD328" && linked[0] && cantFailTest(linked[0].name, weak)) {
+    const w = weak.find((x) => cantFailTest(linked[0].name, [x]));
+    testText += ` \xB7 ${weakLabel(w.kind, lang)}`;
   }
   let act;
   if (b && b.attempts !== null) {
@@ -5211,10 +5670,10 @@ function chainText(steps2) {
 }
 function chainMermaid(reqId, steps2, overall) {
   const safe = (s) => s.replace(/&/g, "#amp;").replace(/"/g, "#quot;").replace(/</g, "#lt;").replace(/>/g, "#gt;").replace(/[`|]/g, "'");
-  const short2 = (s, n) => s.length > n ? s.slice(0, n - 1) + "\u2026" : s;
+  const short3 = (s, n) => s.length > n ? s.slice(0, n - 1) + "\u2026" : s;
   const key = reqId.replace(/[^A-Za-z0-9]/g, "");
   const ids = steps2.map((_, i) => `${key}_${i}`);
-  const node = (x, i) => `  ${ids[i]}["${safe(x.title)}<br/>${safe(short2(x.text, x.kind === "req" ? 46 : 52))}"]`;
+  const node = (x, i) => `  ${ids[i]}["${safe(x.title)}<br/>${safe(short3(x.text, x.kind === "req" ? 46 : 52))}"]`;
   const lines2 = ["```mermaid", "flowchart LR", ...steps2.map(node), `  ${ids.join(" --> ")}`];
   for (const tone of ["ok", "diff", "fail", "miss", "plain"]) {
     const [ink, fill] = light[tone];
@@ -5683,7 +6142,7 @@ function hookDir(hook, input) {
   if (hook === "cursor") return str(process.env.CURSOR_PROJECT_DIR) ?? (Array.isArray(input.workspace_roots) ? str(input.workspace_roots[0]) : void 0);
   return void 0;
 }
-function topLevel2(dir) {
+function topLevel3(dir) {
   try {
     return resolve2(topLevel(dir));
   } catch {
@@ -5750,10 +6209,20 @@ function weakMessage(items) {
     ...items.slice(0, 10).map((w) => `- ${weakLine(w, getLang())}${w.code ? `
     ${w.code}` : ""}`),
     L(
-      "\uAC01 \uAC80\uC0AC\uAC00 \uC694\uAD6C\uC0AC\uD56D\uC774 \uB9D0\uD558\uB294 \uACB0\uACFC\uB97C \uAE30\uB300\uAC12\uC73C\uB85C \uD655\uC778\uD558\uAC8C \uACE0\uCCD0 \uC8FC\uC138\uC694(await \uB97C \uBD99\uC774\uACE0, \uACE0\uC815 \uAC12\uC774\uB098 \uBC29\uAE08 \uC815\uD55C \uAC00\uC9DC \uAC12\uC774 \uC544\uB2C8\uB77C \uC2E4\uC81C \uCF54\uB4DC\uC758 \uACB0\uACFC\uB97C). \uC694\uAD6C\uC0AC\uD56D\uC774 \uBC14\uB010 \uAC83\uC774\uB77C\uBA74 \uAC80\uC0AC\uB97C \uC57D\uD558\uAC8C \uD558\uAE30 \uC804\uC5D0 \uC0AC\uC6A9\uC790\uC5D0\uAC8C \uBB3C\uC5B4\uBCF4\uC138\uC694.",
-      "Make each test check the result the requirement states as its expected value (await async checks, and check the real code\u2019s result, not a fixed value or the value just given to a mock). If the requirement itself changed, ask the user before weakening a test."
+      `\uAC01 \uAC80\uC0AC\uAC00 \uC694\uAD6C\uC0AC\uD56D\uC774 \uB9D0\uD558\uB294 \uACB0\uACFC\uB97C \uAE30\uB300\uAC12\uC73C\uB85C \uD655\uC778\uD558\uAC8C \uACE0\uCCD0 \uC8FC\uC138\uC694(${fixHints(items, "ko")}). \uC694\uAD6C\uC0AC\uD56D\uC774 \uBC14\uB010 \uAC83\uC774\uB77C\uBA74 \uAC80\uC0AC\uB97C \uC57D\uD558\uAC8C \uD558\uAE30 \uC804\uC5D0 \uC0AC\uC6A9\uC790\uC5D0\uAC8C \uBB3C\uC5B4\uBCF4\uC138\uC694.`,
+      `Make each test check the result the requirement states as its expected value (${fixHints(items, "en")}). If the requirement itself changed, ask the user before weakening a test.`
     )
   ].join("\n");
+}
+function fixHints(items, lang) {
+  const has = (k) => items.some((w) => w.kind === k);
+  const ko = lang === "ko";
+  const out = [];
+  if (has("not-awaited")) out.push(ko ? "await \uB97C \uBD99\uC774\uACE0" : "await async checks");
+  if (has("matcher-not-called")) out.push(ko ? "\uD655\uC778 \uB4A4\uC5D0 () \uB97C \uBD99\uC774\uACE0" : "call the check with ()");
+  if (has("mock-typo")) out.push(ko ? "\uC788\uB294 mock \uD655\uC778(assert_called_once_with \uB4F1)\uC744 \uC4F0\uACE0" : "use a real mock check such as assert_called_once_with");
+  out.push(ko ? "\uACE0\uC815 \uAC12\uC774\uB098 \uBC29\uAE08 \uC815\uD55C \uAC00\uC9DC \uAC12\uC774 \uC544\uB2C8\uB77C \uC2E4\uC81C \uCF54\uB4DC\uC758 \uACB0\uACFC\uB97C" : "check the real code\u2019s result, not a fixed value or the value just given to a mock");
+  return out.join(ko ? ", " : ", and ");
 }
 function failedStatePath(repo) {
   return resolve2(repo, git(repo, ["rev-parse", "--git-path", "verifylens-failed-tests.json"]).trim());
@@ -5831,7 +6300,7 @@ function check(opts, hook, input, io) {
   }
   const reqs = parseRequirements(readFileSync4(reqFile, "utf8"));
   if (!reqs.length) throw new UsageError(L("\uC694\uAD6C\uC0AC\uD56D\uC744 \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \u300C- R1: \uBB38\uC7A5\u300D \uD615\uC2DD\uC778\uC9C0 \uD655\uC778\uD558\uC138\uC694.", 'No requirements could be read. Each line must look like "- R1: sentence".'));
-  const repo = topLevel2(dir);
+  const repo = topLevel3(dir);
   if (hook && !uncommittedFiles(repo).some((f) => CODE_EXT3.test(f))) return pass();
   const base2 = pickBase(repo, opts.base, worktree);
   const head = opts.head ?? "HEAD";
@@ -5864,8 +6333,8 @@ function checkWeak(opts, hook, input, io, dir) {
     if (hook === "cursor") io.out("{}");
     return 0;
   };
-  const repo = topLevel2(dir);
-  if (hook && !uncommittedFiles(repo).some((f) => CODE_EXT3.test(f))) return pass();
+  const repo = topLevel3(dir);
+  if (hook && !uncommittedFiles(repo).some((f) => CODE_EXT3.test(f) || PY_TEST_FILE.test(f))) return pass();
   const worktree = !!hook || opts.head === void 0;
   const base2 = pickBase(repo, opts.base, worktree);
   const set = analyzeResult({ key: "A", repo, base: base2, ref: worktree ? "HEAD" : opts.head, worktree });
@@ -5921,7 +6390,7 @@ ${message}` }));
 }
 function checkPr(opts, dir, failOn, io) {
   const say = io.out;
-  const repo = topLevel2(dir);
+  const repo = topLevel3(dir);
   const run = opts.gh && /\.m?js$/.test(opts.gh) ? (args2) => execFileSync4(process.execPath, [opts.gh, ...args2], { cwd: repo, encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : ghRunner(repo, opts.gh ?? "gh");
   const ref = opts.pr;
   let meta;
@@ -6097,6 +6566,7 @@ var init_ci = __esm({
     init_numeric();
     init_i18n();
     init_weaktests();
+    init_weakpy();
     init_model();
     FAIL_WORDS = { different: "\uB2E4\uB984", failed: "\uC2E4\uD328", unverified: "\uBBF8\uD655\uC778" };
     CODE_EXT3 = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/;

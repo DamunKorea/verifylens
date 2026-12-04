@@ -7,7 +7,8 @@ import { boundaryNote, calendarBoundary, judge, matchScale, missingBoundary, par
 import { changedFiles, changedLines, changedPaths, mergeBase, shortSha, showFile, trackedFiles, uncommittedFiles, untrackedFiles, worktreeChangedFiles, worktreeChangedLines } from './git.ts';
 import { parseTestReport } from './tests.ts';
 import { addedTests, diffTestFiles } from './testedits.ts';
-import { CANT_FAIL, weakTests } from './weaktests.ts';
+import { CANT_FAIL, sameTestName, weakTests } from './weaktests.ts';
+import { PY_TEST_FILE, isPySupport } from './weakpy.ts';
 import type { AddedTest, TestEdit, WeakTest } from './types.ts';
 import { tokenize, stem } from './tokens.ts';
 import { conceptsFor, normalizePhrases } from './glossary.ts';
@@ -67,13 +68,16 @@ export function analyzeResult(opts: { key: 'A' | 'B'; repo: string; base: string
   try {
     const fork = opts.worktree ? from : mergeBase(repo, base, ref);
     const isTest = (f: string) => CODE_EXT.test(f) && TEST_FILE.test(f);
+    // 파이썬 검사 파일은 약한 검사에만 쓴다 (0.31.0). 요구사항 판정은 TS/JS 만
+    const isWeakFile = (f: string) => isTest(f) || PY_TEST_FILE.test(f);
     const all = (opts.worktree ? changedPaths(repo, fork, undefined, true) : changedPaths(repo, base, ref, true))
-      .filter((p) => isTest(p.path))
+      .filter((p) => isWeakFile(p.path))
       .map((p) => ({ file: p.path, before: p.added ? null : showFile(repo, fork, p.old), after: p.deleted ? null : read(p.path), added: !!p.added }));
     // 작업 폴더: 아직 git 이 모르는 새 검사 파일도 (에이전트가 막 만든 검사)
-    if (opts.worktree) for (const f of untrackedFiles(repo)) if (isTest(f) && !all.some((c) => c.file === f)) all.push({ file: f, before: null, after: read(f), added: true });
+    if (opts.worktree) for (const f of untrackedFiles(repo)) if (isWeakFile(f) && !all.some((c) => c.file === f)) all.push({ file: f, before: null, after: read(f), added: true });
+    const js = all.filter((c) => isTest(c.file));
     // 바뀐 검사 · 이 변경이 더한 검사는 전처럼 고친 파일에서만 본다(판정이 그대로이게). PR 로 볼 때(--pr)는 체험 페이지처럼 새 파일도
-    const changed = opts.prScope ? all : all.filter((c) => !c.added);
+    const changed = opts.prScope ? js : js.filter((c) => !c.added);
     // 도우미 파일만 바뀌었으면, 그것을 가져오는 (바뀌지 않은) 검사 파일도 읽는다
     const others = () =>
       allFiles
@@ -82,15 +86,22 @@ export function analyzeResult(opts: { key: 'A' | 'B'; repo: string; base: string
         .filter((x): x is { file: string; text: string } => x.text !== null);
     testEdits.push(...diffTestFiles(changed, others));
     added.push(...addedTests(changed));
-    // 약한 검사는 새 검사 파일에서도 찾는다 (0.29.0)
-    weak.push(...weakTests(all));
+    // 약한 검사는 새 검사 파일에서도 찾는다 (0.29.0). 파이썬은 바뀌지 않은 conftest.py · 도우미 파일의 확인 함수도 읽는다 (0.31.0, 200개까지)
+    const support = all.some((c) => c.file.endsWith('.py'))
+      ? allFiles
+          .filter((f) => isPySupport(f) && !all.some((c) => c.file === f))
+          .slice(0, 200)
+          .map((f) => ({ file: f, text: read(f) }))
+          .filter((x): x is { file: string; text: string } => x.text !== null)
+      : [];
+    weak.push(...weakTests(all, support));
   } catch {
     /* 견줄 수 없으면 검사 변경은 보이지 않는다 */
   }
   // 커밋 전 변경이 있으면 그 내용의 지문을 남긴다 (같은 커밋이어도 내용이 다르면 다른 결과다).
   let wip: string | undefined;
   if (opts.worktree) {
-    const dirty = uncommittedFiles(repo).filter((f) => CODE_EXT.test(f)).sort();
+    const dirty = uncommittedFiles(repo).filter((f) => CODE_EXT.test(f) || PY_TEST_FILE.test(f)).sort();
     if (dirty.length) {
       const h = createHash('sha1');
       for (const f of dirty) h.update(f).update('\0').update(read(f) ?? '').update('\0');
@@ -146,7 +157,9 @@ export function analyzeFiles(o: {
     const others = () => tests.filter((f) => base[f] === o.files[f] && o.files[f] !== undefined).map((f) => ({ file: f, text: o.files[f] }));
     testEdits.push(...diffTestFiles(changed, others));
     added.push(...addedTests(changed));
-    weak.push(...weakTests(changed));
+    // 파이썬 검사 파일은 약한 검사에만 (0.31.0)
+    const py = [...new Set([...Object.keys(base), ...Object.keys(o.files)])].filter((f) => PY_TEST_FILE.test(f) && base[f] !== o.files[f]).map((f) => ({ file: f, before: base[f] ?? null, after: o.files[f] ?? null }));
+    weak.push(...weakTests([...changed, ...py]));
   }
   return { key: o.key, label: setLabel(o.key), ref: o.ref, sha: o.sha, files: o.files, analyses, units: analyses.flatMap((a) => a.units), dyn: analyses.flatMap((a) => a.dyn), tests: o.tests ?? [], testEdits, ...(added.length ? { addedTests: added } : {}), ...(weak.length ? { weakTests: weak } : {}), ...(o.changed ? { prScope: true } : {}), perReq: {} };
 }
@@ -858,15 +871,6 @@ function mapTests(req: Requirement, tests: TestCase[], ev: Evidence): TestCase[]
   return tests.filter((t) => sameRule(t) || agrees(t) || bySentence(t));
 }
 
-const sameTestName = (a: string, b: string) => {
-  const n = (s: string) => s.toLowerCase().replace(/\s*>\s*/g, ' ').replace(/\s+/g, ' ').trim();
-  const x = n(a);
-  const y = n(b);
-  if (x === y) return true;
-  // 「describe 이름 + 검사 이름」 꼴: 짧은 쪽이 세 낱말 이상일 때만 (「rejects」 하나로 아무 검사나 잇지 않게)
-  const [short, long] = x.length < y.length ? [x, y] : [y, x];
-  return short.split(' ').length >= 3 && long.endsWith(' ' + short);
-};
 const stemOf = (p: string) => p.replace(/^.*\//, '').replace(/\.(?:test|spec)(?=\.)/, '').replace(/\.[^.]+$/, '');
 const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const joinPath = (dir: string, spec: string) => {

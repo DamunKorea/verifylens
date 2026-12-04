@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.31.0
+
+Weak tests in Python too (pytest and unittest). No verdict changes on our earlier cases.
+
+- **Python weak tests.** `weak`, the GitHub Action, the agent hook, the pull request summary and the browser page also read Python test files (`test_*.py`, `*_test.py`). The same shapes as for TypeScript and JavaScript:
+  - no check: no `assert` at all; also a comparison written without `assert` (`style.get("bold") == Style(bold=True)`) and an exception made but never raised (`AssertionError("…")` without `raise`). The flag points at that line;
+  - `m.assert_called_once` without `()`;
+  - **new:** a mock check name that does not exist, such as `assert m.called_once_with(1)`. A Mock returns a new Mock for any unknown name, so this always passes ("not a real mock check");
+  - `assert True`, `assert "message"`, `assert (x, "message")` (a tuple is always true);
+  - checking the value just given to a mock (`m.return_value = 5`, then `assert m() == 5`);
+  - a check that runs only inside `except` (not when the `try` always raises, such as `1 / 0`, or when the `except` only fails the test);
+  - a check loosened (`==` → `in` or `>=`, `assertEqual` → `assertIn`, `assert_called_once_with` → `assert_called`, `pytest.raises(X, match=…)` → `pytest.raises(Exception)`, `is None` → `is not None`) or flipped (`==` → `!=`, `assert x` → `assert not x`, `assertTrue` → `assertFalse`), a test skipped (`@pytest.mark.skip`, `pytest.skip()`; `skipif` is not counted), or removed. A test moved to another file, split into `test_x_…` tests, or renamed with almost the same body is not counted as removed.
+  These count as checks: `assert`, `raise`, `pytest.raises` / `warns` / `fail`, `self.assert…`, `mock.assert_…()`, helpers that check (in the same file, in `conftest.py`, or in a helper file under `tests/` that pytest does not collect), helpers named `assert_…`, `check_…`, `verify_…`, `expect_…` or `ensure_…`, calling a test function imported from another test module, and turning warnings into errors (a test that shows nothing warns). Fixtures and functions in `conftest.py` are not tests.
+  Not listed as "no check": a test whose docstring or name says it must not raise ("Nothing happens if …", "does not raise", `test_…_does_not_raise`), since in pytest just calling the code is the usual way to write that. It is still listed if it makes a result and never uses it (`result = f()` and nothing after). `assert x == x` is not "checks a constant" (it calls `__eq__`, which a test may be checking); `assert x is x` is.
+- **The agent hook says what to change.** When it stops on weak tests, the message ends with a hint for each kind found (add `await`, add `()`, use a real mock check), plus "check the real code's result". Requirement checking (evidence and verdicts) is still TypeScript and JavaScript only; on the browser page a pull request with only Python test files shows the weak-test box alone.
+- **Browser page: a requirement's tests step names a linked test that checks nothing.** Tests are not run on the page, so the step said only "not run" while the box above said "checks no result". It now reads, for example, "not run · locks the account after 5 consecutive failures · no check".
+- **Measured** (our own reading of each flag; a regression check, not a benchmark). Three Python repositories we had not looked at, the latest 10 merged pull requests that touched Python tests in each, first run:
+  - What the tool shows per pull request: 5 flags in 3 of 30 pull requests, all list-only (none fails the check). 4 were right (an `==` loosened to `in` on purpose, and three removed tests). 1 was wrong: a test renamed with a wider check was counted as removed. Fixed after the run.
+  - Every test in the touched test files read as if new (1,408 tests): 6 "no check". 1 is a weak test (named for a call it never checks). 4 are tests meant to show that something runs without an error or a warning; the rule's statement ("it fails only if something throws") is true for them, and the two that turn warnings into errors are no longer listed. 1 was wrong: the `assert` was inside an `exec("…")` string. Fixed after the run.
+  - In the three repositories we built the rules on, reading every test (939) found three weak tests: two comparisons without `assert`, and an `AssertionError(…)` that is made but never raised.
+  - After that, to look for wrong warnings (development data, not a score): every test in four more Python repositories (2,666 tests). The first run listed 74. 7 were wrong: three tests that call a test function imported from another test module, and four `assert x == x` lines that check `__eq__`. 21 were tests whose docstring says nothing should be raised. Both are fixed above; the same run now lists 46. Among them are real weak tests: two checks that run only inside `except` (the test passes if the request does not time out), an `assert "message"` that is always true, an `x is x`, and an empty test.
+
 ## 0.30.1
 
 - **GitHub Action: a requirements file given by an absolute path is found again.** In 0.30.0 the Action looked for the file only relative to the repository folder, so an absolute path was taken as "no requirements file" and only weak tests were checked. Our own Action test caught it: the sample branch that acts on attempt 6 passed. A requirements file you name that does not exist is reported again instead of being skipped. The extension and the command line did not change.

@@ -200,11 +200,12 @@ export type TestEdit = {
 /**
  * 약한 검사의 꼴 (0.29.0). 앞의 다섯은 통과해도 아무것도 확인하지 못한다(판정 근거로 쓰지 않는다):
  * no-check 확인 줄 없음 · matcher-not-called 괄호 없는 확인(expect(x).toBe;) · constant 상수 확인(expect(true).toBe(true)) ·
- * mock-echo 방금 정한 가짜 값을 그대로 확인 · not-awaited 기다리지 않는 비동기 확인(expect(p).resolves …).
+ * mock-echo 방금 정한 가짜 값을 그대로 확인 · not-awaited 기다리지 않는 비동기 확인(expect(p).resolves …) ·
+ * mock-typo (파이썬, 0.31.0) 없는 mock 확인 이름(assert m.called_once_with(1) — Mock 이 새 Mock 을 돌려줘 늘 참).
  * 나머지는 약해진 것 · 볼 곳: catch-only catch 안에서만 확인 · mocks-subject 검사하는 파일 자체를 가짜로 바꿈 ·
  * loosened 확인을 느슨하게(toBe → toBeGreaterThanOrEqual) · flipped 확인을 뒤집음(toThrow → not.toThrow) · skipped 건너뜀 · removed 지움.
  */
-export type WeakKind = 'no-check' | 'matcher-not-called' | 'constant' | 'mock-echo' | 'not-awaited' | 'catch-only' | 'mocks-subject' | 'loosened' | 'flipped' | 'skipped' | 'removed';
+export type WeakKind = 'no-check' | 'matcher-not-called' | 'mock-typo' | 'constant' | 'mock-echo' | 'not-awaited' | 'catch-only' | 'mocks-subject' | 'loosened' | 'flipped' | 'skipped' | 'removed';
 /** 이번 변경에서 더하거나 바꾼 검사 가운데 약한 것 하나 */
 export type WeakTest = {
   file: string;
