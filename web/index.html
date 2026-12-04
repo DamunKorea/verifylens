@@ -94,18 +94,33 @@ textarea:focus, input:focus, select:focus, button:focus-visible { outline: 2px s
 .look ul { margin: 2px 0 0; padding-left: 16px; }
 .look-test { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
 .look-more { color: var(--muted); }
-.weakbox { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--vl-miss); border-radius: 10px; background: var(--surface); font-size: 13px; }
-.weak-head { margin: 0 0 2px; font-weight: 700; }
-.weak-sub { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
-.weakbox ol { margin: 0; padding-left: 20px; }
-.weakbox ol > li + li { margin-top: 8px; }
-.weak-kind { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--vl-miss-bg); color: var(--vl-miss); margin-right: 6px; white-space: nowrap; }
-.weak-kind.soft { background: transparent; border: 1px solid var(--border); color: var(--muted); }
-.weak-name { overflow-wrap: anywhere; }
-.weak-code { display: block; margin: 3px 0 2px; padding: 3px 6px; border-radius: 6px; background: var(--vl-miss-bg); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.weak-why { color: var(--muted); }
-.report { margin-top: 8px; font-size: 12.5px; }
-.report-btn { border: 0; padding: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.weakbox { margin-bottom: 16px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.weak-head { margin: 0; font-size: 18px; }
+.weak-sub { margin: 3px 0 12px; color: var(--muted); font-size: 13px; }
+.weak-groups { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); align-items: start; gap: 12px; }
+.weak-index { display: none; }
+@media(max-width:640px) {
+  .weak-index { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 10px; font-size: 13px; font-weight: 650; }
+}
+.weak-group { min-width: 0; border-top: 3px solid var(--ink); }
+.weak-title { margin: 0; padding: 6px 9px; background: var(--tint); color: var(--ink); font-size: 14px; }
+.weak-group ul { list-style: none; padding: 0; margin: 0; }
+.weak-group li { padding: 10px 2px; font-size: 13px; overflow-wrap: anywhere; }
+.weak-group li + li { border-top: 1px solid var(--border); }
+.weak-kind, .weak-name, .weak-why, .weak-detail { display: block; }
+.weak-group .view-line { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.weak-code { display: block; padding: 7px 9px; margin: 5px 0; font-size: 15px; font-weight: 650; border-left: 3px solid var(--ink); background: var(--code-bg); white-space: pre-wrap; }
+.weak-detail { color: var(--ink); font-weight: 700; }
+.weak-before, .weak-after { display: inline-block; padding: 1px 6px; border-radius: 4px; }
+.weak-before { color: var(--muted); background: var(--surface-2); }
+.weak-after { background: var(--tint); }
+.weak-name { font-weight: 600; }
+.weak-why, .weak-location { color: var(--muted); }
+.report { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; font-size: 13px; }
+.report-msg { flex-basis: 100%; }
+.report-btn { color: var(--vl-plain); background: var(--accent-soft); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font: inherit; font-weight: 650; cursor: pointer; }
+.record-link { text-underline-offset: 3px; }
+.method { grid-column: 1; display: inline-block; width: fit-content; margin-top: 6px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 20px; color: var(--muted); font-size: 12px; }
 .report-btn:hover { color: var(--accent); }
 .report-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .report-msg p { margin: 6px 0 0; color: var(--muted); }
@@ -188,6 +203,7 @@ footer ul { margin: 6px 0 0; padding-left: 18px; }
   <section class="hero">
     <h1 data-t="title"></h1>
     <p data-t="lead"></p>
+    <div class="method" data-t="method"></div>
     <a class="try-link" href="#reqs" data-t="edit"></a>
     <form class="prform" id="prform" autocomplete="off">
       <label for="prurl" data-t="prLabel"></label>

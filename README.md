@@ -1,12 +1,14 @@
 # VerifyLens
 
-**See what an AI-generated change actually does to each requirement — before you trust it.**
+Tests can pass while a requirement is unmet. VerifyLens shows the line and flags tests that check no result.
 
-AI review tells you what a model thinks of your change. **VerifyLens checks each requirement you wrote, by rules (no LLM), and shows the exact line.** Same input, same verdict. It works next to AI review and fix tools such as Claude Code's new `/ship`: [see how](#next-to-ai-review-and-fix-tools).
+**[Try it in your browser →](https://damunkorea.github.io/verifylens/)** · [Public record of mistakes](docs/known-mistakes.md)
+
+![Passing test and a late lock, a test with no check, and the public record of rule fixes](docs/first-look.png)
 
 [한국어 README](README.ko.md) · Updates and misses on X: [@the_100_9](https://x.com/the_100_9)
 
-**[Try it in your browser →](https://damunkorea.github.io/verifylens/)** No install. Paste a requirement and some code; nothing leaves the page. Or paste the address of a public GitHub pull request: your browser reads its description, the issues it closes and the changed files from GitHub, and the page checks them (tests are not run there). When a requirement stays Not verified, its card shows the line the pull request changed and the tests it added, so you can check it yourself.
+No install. Paste a requirement and some code; nothing leaves the page. Or paste the address of a public GitHub pull request: your browser reads its description, the issues it closes and the changed files from GitHub, and the page checks them (tests are not run there). When a requirement stays Not verified, its card shows the line the pull request changed and the tests it added, so you can check it yourself.
 
 ![The browser page with a real pull request: the window zooms into a Different verdict, required on attempt 5 while the code acts on attempt 6, then to the exact line](docs/intro-zoom.gif)
 
@@ -59,7 +61,7 @@ VerifyLens shows, per requirement, what is **verified**, what is **different**, 
 
 AI review and fix tools are getting good at finishing pull requests. Claude Code's new `/ship`, for example, runs an AI code review, fixes the bugs it thinks are real, and then works on failing checks, review comments and merge conflicts. VerifyLens does a different job, and the two fit together.
 
-![Two different checks. AI review and fix (for example Claude Code's new /ship): looks for bugs a model thinks are real, decided by a model reading the change, a fresh reading each time, shows fixes, replies and a green PR, and gives its best judgment when unsure. VerifyLens: looks at each requirement you wrote, decided by rules you can read with no LLM, the same verdict every time, shows required 5 → code 6 with the line and the test, and says Not verified when unsure.](docs/vs-ai-review.png)
+![AI review and rule-based evidence, including Python weak tests](docs/vs-ai-review.png)
 
 **Use them together.** Run VerifyLens as a pull request check ([GitHub Action](#use-it-in-ci-github-actions)). A requirement that is Different fails the check, and the check log and job summary say **what to fix**:
 
@@ -76,7 +78,7 @@ Fix the code so it does what each requirement says. If a requirement itself look
 
 Whoever fixes failing checks, you, your agent, or a tool like `/ship`, starts from the exact line, the boundary values to test, and a rule not to edit the requirement or the test to make it pass.
 
-![Use them together: 1 your AI agent writes the change and says done; 2 the VerifyLens PR check fails, R1 Different, required 5, code acts on 6, login.ts:7; 3 the fixer reads What to fix; 4 VerifyLens: Verified, same attempt, the exact line and the test that ran.](docs/with-ai-fixer.png)
+![The fixer receives the flagged line before the next check](docs/with-ai-fixer.png)
 
 We have not tried VerifyLens together with `/ship` ourselves yet. The check and its "What to fix" text are what we built and tested.
 
@@ -270,6 +272,8 @@ These were tested by piping each tool's hook input into the command on Windows (
 | ❔ Not verified | Weak evidence, or no linked test ran |
 
 ## Limitations
+
+[![Wrong flag → rule fix → public record](docs/feedback-loop.png)](docs/known-mistakes.md)
 
 Every wrong verdict found so far, the version that fixed it, and what is not read yet: [docs/known-mistakes.md](docs/known-mistakes.md).
 

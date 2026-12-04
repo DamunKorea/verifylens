@@ -26,6 +26,7 @@ const VERSION = typeof __VL_VERSION__ === 'string' ? __VL_VERSION__ : 'dev';
 const T: Record<string, { en: string; ko: string }> = {
   title: { en: 'Check code against a requirement', ko: '요구사항대로 동작하는지 확인하세요' },
   lead: { en: 'Follow the code line and test result behind each verdict.', ko: '각 판정의 근거가 된 코드 줄과 테스트 결과를 따라가 보세요.' },
+  method: { en: 'Local rules · No LLM · Same input, same verdict', ko: '로컬 규칙 · LLM 없음 · 같은 입력이면 같은 판정' },
   edit: { en: 'Try your own code', ko: '내 코드로 해 보기' },
   privacy: {
     en: '🔒 Runs in this page, and no LLM is used. Nothing you paste is sent anywhere; a PR address is read from GitHub by your browser.',
@@ -543,30 +544,58 @@ function renderWeak(res: TryResult) {
     weakboxEl.replaceChildren();
     return;
   }
-  const list = el('ol');
-  const items = [...res.weak].sort((a, b) => Number(b.checksNothing) - Number(a.checksNothing));
-  for (const w of items.slice(0, 8)) {
-    const li = el('li');
-    li.append(el('span', `weak-kind${w.checksNothing ? '' : ' soft'}`, w.label));
-    if (w.test) li.append(el('span', 'weak-name', `"${w.test}"`));
-    if (!w.removed && w.file in prFiles) {
-      const go = el('button', 'view-line', `${w.file}:${w.line}`);
-      go.type = 'button';
-      go.addEventListener('click', () => jump(w.line, w.file));
-      li.append(document.createTextNode(' · '), go);
-    } else li.append(document.createTextNode(` · ${w.file}`));
-    if (w.code) li.append(el('code', 'weak-code', w.code));
-    else if (w.detail) li.append(el('code', 'weak-code', w.detail));
-    li.append(el('span', 'weak-why', w.why + (w.detail && w.code ? ` (${w.detail})` : '')));
-    list.append(li);
-  }
-  const more = res.weak.length - Math.min(8, res.weak.length);
   weakboxEl.replaceChildren(
-    el('p', 'weak-head', `⚠ ${T.weakHead[lang]} · ${res.weak.length}`),
+    el('h3', 'weak-head', T.weakHead[lang]),
     el('p', 'weak-sub', T.weakSub[lang]),
-    list,
-    ...(more ? [el('p', 'weak-why', lang === 'ko' ? `… ${more}개 더` : `… ${more} more`)] : []),
   );
+  const groups = el('div', 'weak-groups');
+  const index = el('div', 'weak-index');
+  const hardCount = res.weak.filter(w => w.checksNothing).length;
+  const softCount = res.weak.length - hardCount;
+  const hardLimit = Math.min(hardCount, Math.max(4, 8 - softCount));
+  for (const hard of [true, false]) {
+    const items = res.weak.filter(w => w.checksNothing === hard);
+    const group = el('section', hard ? 'weak-group fail' : 'weak-group diff');
+    const title = hard
+      ? (lang === 'ko' ? '늘 통과' : 'Cannot fail')
+      : (lang === 'ko' ? '약해짐' : 'Weakened');
+    const label = `${hard ? '×' : '△'} ${title} · ${items.length}`;
+    group.id = hard ? 'cannot-fail' : 'weakened';
+    const link = el('a', undefined, label);
+    link.href = '#' + group.id;
+    index.append(link);
+    group.append(el('h4', 'weak-title', label));
+    const limit = hard ? hardLimit : 8 - hardLimit;
+    const list = el('ul');
+    for (const w of items.slice(0, limit)) {
+      const li = el('li');
+      li.append(el('strong', 'weak-kind', w.label));
+      const where = w.removed ? w.file : `${w.file}:${w.line}`;
+      if (!w.removed && w.file in prFiles) {
+        const go = el('button', 'view-line', where);
+        go.type = 'button';
+        go.addEventListener('click', () => jump(w.line, w.file));
+        li.append(go);
+      } else li.append(el('span', 'weak-location', where));
+      const sourceLine = w.code || (!w.removed && prFiles[w.file]?.split('\n')[w.line - 1]?.trim());
+      if (sourceLine) li.append(el('code', 'weak-code', sourceLine));
+      if (w.detail) {
+        const detail = el('code', 'weak-detail');
+        const parts = w.detail.split(' → ');
+        if (parts.length === 2 && (w.kind === 'loosened' || w.kind === 'flipped')) {
+          detail.append(el('span', 'weak-before', parts[0]), ' → ', el('strong', 'weak-after', parts[1]));
+        } else detail.textContent = w.detail;
+        li.append(detail);
+      }
+      if (w.test) li.append(el('span', 'weak-name', w.test));
+      li.append(el('span', 'weak-why', w.why));
+      list.append(li);
+    }
+    if (items.length) group.append(list);
+    if (items.length > limit) group.append(el('p', 'weak-why', lang === 'ko' ? `… ${items.length - limit}개 더` : `… ${items.length - limit} more`));
+    groups.append(group);
+  }
+  weakboxEl.append(index, groups);
   weakboxEl.hidden = false;
 }
 
@@ -769,7 +798,9 @@ function reportRow(r: TryRow): HTMLElement {
     }
     row.append(msg);
   });
-  row.append(btn);
+  const record = el('a', 'record-link', lang === 'ko' ? '틀린 판정 공개 기록 ↗' : 'Public record of mistakes ↗');
+  record.href = LINKS.github + '/blob/main/docs/known-mistakes.md';
+  row.append(btn, record);
   return row;
 }
 
