@@ -2,6 +2,8 @@
 
 테스트가 통과해도 요구사항과 다를 수 있습니다. VerifyLens는 어긋난 코드 줄과 결과를 확인하지 않는 검사를 짚습니다.
 
+VerifyLens는 LLM 없이 규칙으로 판정합니다. 같은 입력이면 같은 판정이 나옵니다. [`/ship` 같은 AI 리뷰·고침 도구와 함께 쓰는 법](#ai-리뷰--고침-도구와-함께)
+
 **[브라우저에서 바로 해 보기 →](https://damunkorea.github.io/verifylens/?lang=ko)** · [틀린 판정 공개 기록](docs/known-mistakes.md#한국어)
 
 ![통과한 검사와 늦은 잠금, 확인 줄 없는 테스트, 판정 규칙과 공개 기록](docs/first-look.ko.png)
@@ -65,7 +67,7 @@ AI 리뷰 · 고침 도구가 PR 마무리를 잘하게 됐습니다. 예를 들
 
 VerifyLens 는 다른 일을 하고, 둘은 함께 쓸 수 있습니다.
 
-![AI 리뷰와 규칙 기반 근거 확인, 파이썬 약한 검사](docs/vs-ai-review.ko.png)
+![AI 리뷰는 살펴볼 곳을 제안합니다. VerifyLens는 TS·JS 요구사항을 근거에 연결하고 근거가 부족하면 미확인으로 표시합니다. 별도 실행한 JUnit 검사는 통과했지만 잠금은 요구한 5번째보다 늦은 6번째에 일어납니다. 직접 만든 파이썬 약한 검사 예에서는 assert True를 짚습니다.](docs/vs-ai-review.ko.png)
 
 **함께 쓰는 법.** VerifyLens 를 PR 검사([GitHub Action](#ci-에서-쓰기-github-actions))로 둡니다. 「다름」인 요구사항이 있으면 검사가 실패합니다. 그때 검사 로그와 작업 요약에 **고칠 것(What to fix)** 이 나옵니다.
 
@@ -85,7 +87,7 @@ Fix the code so it does what each requirement says. If a requirement itself look
 - 경계에서 시험할 값
 - 「요구사항이나 검사를 바꿔서 통과시키지 말라」는 규칙
 
-![문제 줄을 고침 도구로 전달하고 다시 확인하는 과정](docs/with-ai-fixer.ko.png)
+![확인 줄이 없는 TypeScript 데모 검사와 assert True를 쓴 파이썬 예를 보여 줍니다. 로컬에서 잠금 조건을 고치고 테스트를 다시 실행한 뒤, VerifyLens가 요구와 같은 5번째 잠금을 표시합니다.](docs/with-ai-fixer.ko.png)
 
 `/ship` 과 함께 쓰는 것은 아직 우리가 직접 해 보지 않았습니다. 우리가 만들고 시험한 것은 검사와 그 「고칠 것」 글까지입니다.
 
@@ -291,7 +293,7 @@ Windows 에서 각 도구가 주는 훅 입력을 명령에 그대로 넣어 시
 
 ## 한계
 
-[![틀린 경고 발견 → 규칙 수정 → 공개 기록](docs/feedback-loop.ko.png)](docs/known-mistakes.md)
+[![틀린 경고 발견 → 규칙 수정 → 공개 기록](docs/feedback-loop.ko.png)](docs/known-mistakes.md#한국어)
 
 지금까지 찾은 틀린 판정과 고친 판, 아직 못 읽는 것: [docs/known-mistakes.md](docs/known-mistakes.md#한국어).
 

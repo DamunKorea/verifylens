@@ -555,11 +555,12 @@ function renderWeak(res: TryResult) {
   const hardLimit = Math.min(hardCount, Math.max(4, 8 - softCount));
   for (const hard of [true, false]) {
     const items = res.weak.filter(w => w.checksNothing === hard);
+    if (!items.length) continue;
     const group = el('section', hard ? 'weak-group fail' : 'weak-group diff');
     const title = hard
       ? (lang === 'ko' ? '늘 통과' : 'Cannot fail')
       : (lang === 'ko' ? '약해짐' : 'Weakened');
-    const label = `${hard ? '×' : '△'} ${title} · ${items.length}`;
+    const label = `${hard ? '⊘' : '△'} ${title} · ${items.length}`;
     group.id = hard ? 'cannot-fail' : 'weakened';
     const link = el('a', undefined, label);
     link.href = '#' + group.id;
@@ -591,7 +592,7 @@ function renderWeak(res: TryResult) {
       li.append(el('span', 'weak-why', w.why));
       list.append(li);
     }
-    if (items.length) group.append(list);
+    group.append(list);
     if (items.length > limit) group.append(el('p', 'weak-why', lang === 'ko' ? `… ${items.length - limit}개 더` : `… ${items.length - limit} more`));
     groups.append(group);
   }
@@ -799,7 +800,7 @@ function reportRow(r: TryRow): HTMLElement {
     row.append(msg);
   });
   const record = el('a', 'record-link', lang === 'ko' ? '틀린 판정 공개 기록 ↗' : 'Public record of mistakes ↗');
-  record.href = LINKS.github + '/blob/main/docs/known-mistakes.md';
+  record.href = LINKS.github + '/blob/main/docs/known-mistakes.md' + (lang === 'ko' ? '#한국어' : '');
   row.append(btn, record);
   return row;
 }

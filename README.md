@@ -2,6 +2,8 @@
 
 Tests can pass while a requirement is unmet. VerifyLens shows the line and flags tests that check no result.
 
+VerifyLens uses rules without an LLM. The same input gives the same verdict. [Use it alongside AI review and fix tools such as `/ship`](#next-to-ai-review-and-fix-tools).
+
 **[Try it in your browser →](https://damunkorea.github.io/verifylens/)** · [Public record of mistakes](docs/known-mistakes.md)
 
 ![Passing test and a late lock, a test with no check, and the public record of rule fixes](docs/first-look.png)
@@ -61,7 +63,7 @@ VerifyLens shows, per requirement, what is **verified**, what is **different**, 
 
 AI review and fix tools are getting good at finishing pull requests. Claude Code's new `/ship`, for example, runs an AI code review, fixes the bugs it thinks are real, and then works on failing checks, review comments and merge conflicts. VerifyLens does a different job, and the two fit together.
 
-![AI review and rule-based evidence, including Python weak tests](docs/vs-ai-review.png)
+![AI review suggests what to inspect. VerifyLens links TypeScript and JavaScript requirements to evidence and marks unresolved requirements Not verified. A separately run JUnit test passes, yet the code locks on attempt 6 instead of 5. A constructed Python weak-test example flags assert True.](docs/vs-ai-review.png)
 
 **Use them together.** Run VerifyLens as a pull request check ([GitHub Action](#use-it-in-ci-github-actions)). A requirement that is Different fails the check, and the check log and job summary say **what to fix**:
 
@@ -78,7 +80,7 @@ Fix the code so it does what each requirement says. If a requirement itself look
 
 Whoever fixes failing checks, you, your agent, or a tool like `/ship`, starts from the exact line, the boundary values to test, and a rule not to edit the requirement or the test to make it pass.
 
-![The fixer receives the flagged line before the next check](docs/with-ai-fixer.png)
+![TypeScript demo test with no check and a constructed Python test that asserts True. After a local edit to the lock condition and a new JUnit run, VerifyLens shows that the code now locks on the required fifth attempt.](docs/with-ai-fixer.png)
 
 We have not tried VerifyLens together with `/ship` ourselves yet. The check and its "What to fix" text are what we built and tested.
 
