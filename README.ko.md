@@ -87,7 +87,7 @@ Fix the code so it does what each requirement says. If a requirement itself look
 - 경계에서 시험할 값
 - 「요구사항이나 검사를 바꿔서 통과시키지 말라」는 규칙
 
-![확인 줄이 없는 TypeScript 데모 검사와 assert True를 쓴 파이썬 예를 보여 줍니다. 로컬에서 잠금 조건을 고치고 테스트를 다시 실행한 뒤, VerifyLens가 요구와 같은 5번째 잠금을 표시합니다.](docs/with-ai-fixer.ko.png)
+![고치기 전: 데모 PR 에서 검사는 통과하지만 요구는 5번째인데 코드는 6번째에 잠급니다(다름). 로컬에서 잠금 조건과 경계 검사를 고치고 JUnit 으로 다시 실행한 뒤, VerifyLens 가 확인됨(요구 5 · 코드 5)을 표시합니다. 오른쪽: 확인 줄이 없는 TypeScript 데모 검사와 assert True 를 쓴 파이썬 만든 예.](docs/with-ai-fixer.ko.png)
 
 `/ship` 과 함께 쓰는 것은 아직 우리가 직접 해 보지 않았습니다. 우리가 만들고 시험한 것은 검사와 그 「고칠 것」 글까지입니다.
 

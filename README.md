@@ -80,7 +80,7 @@ Fix the code so it does what each requirement says. If a requirement itself look
 
 Whoever fixes failing checks, you, your agent, or a tool like `/ship`, starts from the exact line, the boundary values to test, and a rule not to edit the requirement or the test to make it pass.
 
-![TypeScript demo test with no check and a constructed Python test that asserts True. After a local edit to the lock condition and a new JUnit run, VerifyLens shows that the code now locks on the required fifth attempt.](docs/with-ai-fixer.png)
+![Before: in the demo pull request the test passes, yet the code locks on attempt 6 while the requirement says 5 (Different). After a local edit to the lock condition and its boundary test and a new JUnit run, VerifyLens shows Verified: required 5, code 5. On the right: a TypeScript demo test with no check and a constructed Python test that asserts True.](docs/with-ai-fixer.png)
 
 We have not tried VerifyLens together with `/ship` ourselves yet. The check and its "What to fix" text are what we built and tested.
 
