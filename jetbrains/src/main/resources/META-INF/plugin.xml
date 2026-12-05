@@ -16,17 +16,20 @@ VerifyLens computes when a numeric condition fires, so it catches that case too.
 <li><b>Unknown stays unknown.</b> No test or an unresolved call means "not verified", never "looks fine".</li>
 <li><b>The evidence chain as a picture.</b> requirement → code line → tests → when it acts, drawn in the tool window. A missing link is a grey dashed box, so you can see why a requirement is not verified. The requirement box lists what was read from the sentence: the number and its direction, the kind of rule, the state, the words it looks for.</li>
 <li><b>Tests changed to pass are shown.</b> When a linked test was edited or removed in the same change, the requirement is marked "test changed".</li>
+<li><b>Weak tests, with or without requirements.</b> Tests this change added or changed that pass without checking anything (no assertion, a constant, a mock check that does not exist, a promise that is not awaited) are listed in the tool window and marked on the line. JavaScript and TypeScript, and Python (pytest, unittest) test files. Without a requirements file, VerifyLens checks only these.</li>
 <li><b>Same engine as the VS Code extension</b>, so both editors give the same verdict.</li>
 </ul>
-<p>Preview. Analyzes <b>TypeScript and JavaScript</b>. Needs <b>Node.js 18+</b> and git on this machine.
+<p>Preview. Requirements are checked in <b>TypeScript and JavaScript</b>; weak tests also in <b>Python</b>. Needs <b>Node.js 18+</b> and git on this machine.
 The UI is in <b>English or Korean</b> and follows the IDE language (Tools | VerifyLens | Language… changes it).</p>
 <p>Updates and the wrong verdicts we find are posted on X: <a href="https://x.com/the_100_9">@the_100_9</a>.</p>
 <p>AI가 「완료」라고 한 변경이 요구사항마다 확인됨 · 다름 · 미확인인지, 커밋하기 전에 에디터에서 보여 줍니다.
 AI 판정 없이 코드 분석과 실제로 돌린 테스트 결과만 쓰고, 코드는 PC 밖으로 나가지 않습니다.
+이번 변경이 더한 검사 가운데 아무것도 확인하지 않는 「약한 검사」도 짚어 줍니다(JS · TS · 파이썬, 요구사항 파일이 없어도).
 새 소식과 우리가 찾은 틀린 판정 이야기는 X 에 올립니다: <a href="https://x.com/the_100_9">@the_100_9</a>.</p>
 ]]></description>
 
     <change-notes><![CDATA[
+<p><b>0.23.0</b>: weak tests in the IDE, with or without requirements. Tests this change added or changed that pass without checking anything (no assertion, a constant compared with itself, a matcher that is never called, a mocked value checked against itself, a promise that is not awaited, a mock check name that does not exist such as <code>assert m.called_once_with(1)</code>) and tests it weakened are listed under "Weak tests in this change" in the tool window, with a warning icon and a note at the end of the line. JavaScript and TypeScript test files, and Python test files (pytest, unittest): it works in PyCharm too. Without a requirements file, "Check my changes" now checks only these, instead of stopping. Follows the engine of VS Code 0.31.0; requirement verdicts do not change.</p>
 <p><b>0.22.1</b>: follows the engine of VS Code 0.29.1; no verdict changes. When a requirement is Not verified because its linked tests check no result, the tests box of the evidence chain is now grey and says why (for example "passes · … · no check"), instead of a green "passes".</p>
 <p><b>0.22.0</b>: follows the engine of VS Code 0.29.0. A test that passes but checks no result does not count. When every passing test linked to a requirement was added or changed in this change and checks nothing (no assertion, a constant compared with itself, a matcher that is never called, a mocked value checked against itself, a promise that is not awaited), the requirement is Not verified with the reason "the linked test checks no result", in the tool window and at the end of the code line. Tests that were already there before this change are not judged this way.</p>
 <p><b>0.21.2</b>: follows the engine of VS Code 0.28.0; nothing changes in this plugin (the changes are for pull request and issue addresses, which this plugin does not read). The description now links the X account where updates and the wrong verdicts we find are posted.</p>

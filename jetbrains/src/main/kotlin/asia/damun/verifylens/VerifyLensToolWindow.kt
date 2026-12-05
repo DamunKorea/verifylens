@@ -50,6 +50,12 @@ internal class EvidenceNode(val reqId: String, val row: EvidenceRow, val detail:
 /** 이번 변경에서 바뀐 검사 하나 (요구사항 아래, 근거 줄 다음에 달린다) */
 internal class ChangedTestNode(val reqId: String, val test: ChangedTest)
 
+/** 「이번 변경의 약한 검사」 묶음 (요구사항 목록 아래, 0.23.0) */
+internal class WeakGroupNode(val count: Int, val cantFail: Int)
+
+/** 약한 검사 하나 */
+internal class WeakNode(val test: WeakTest)
+
 /**
  * 도구 창의 내용: 맨 위 한 줄 요약, 요구사항별 상태와 근거 줄. 줄을 누르면 그 파일의 그 줄로 간다.
  * 아래쪽에는 고른 요구사항의 근거 사슬 그림(요구사항 → 코드 줄 → 검사 → 동작)이 나온다.
@@ -129,6 +135,13 @@ class VerifyLensPanel(private val project: Project) : SimpleToolWindowPanel(true
     /** 결과가 없을 때 목록 자리에 보이는 글과 링크 (화면 언어가 바뀌면 다시 만든다) */
     private fun setEmptyText() {
         tree.emptyText.clear()
+        if (service.result?.noRequirements == true) {
+            // 요구사항 파일 없이 약한 검사만 봤고, 하나도 없었다
+            tree.emptyText.text = I18n.t("이번 변경에 약한 검사가 없습니다", "No weak tests in this change")
+            tree.emptyText.appendLine(I18n.t("요구사항 파일 만들기", "Create requirements file"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { service.createRequirements() }
+            tree.emptyText.appendLine(I18n.t("샘플로 해 보기", "Try the sample"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { service.start(VerifyLensService.Job.DEMO) }
+            return
+        }
         tree.emptyText.text = I18n.t("아직 확인한 결과가 없습니다", "Nothing checked yet")
         tree.emptyText.appendLine(I18n.t("내 변경 확인", "Check my changes"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { service.start(VerifyLensService.Job.CHECK) }
         tree.emptyText.appendLine(I18n.t("샘플로 해 보기", "Try the sample"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { service.start(VerifyLensService.Job.DEMO) }
@@ -148,7 +161,7 @@ class VerifyLensPanel(private val project: Project) : SimpleToolWindowPanel(true
             )
         } else {
             headline.text = html("<b>${esc(r.headline)}</b>")
-            context.text = html(esc("${r.context} · ${r.status}") + busyText())
+            context.text = html(esc(listOf(r.context, r.status).filter { it.isNotEmpty() }.joinToString(" · ")) + busyText())
         }
         val lines = (if (problem != null) listOf(problem) else emptyList()) + (r?.notes ?: emptyList())
         notes.isVisible = lines.isNotEmpty()
@@ -166,6 +179,13 @@ class VerifyLensPanel(private val project: Project) : SimpleToolWindowPanel(true
                 // 이 요구사항에 이어진 검사를 이번 변경에서 바꿨으면, 판정은 그대로 두고 그 아래에 알린다.
                 for (t in r.changedTests[row.id].orEmpty()) node.add(DefaultMutableTreeNode(ChangedTestNode(row.id, t)))
                 root.add(node)
+            }
+            // 이번 변경의 약한 검사 (0.23.0): 요구사항에 이어졌든 아니든, 결과를 확인하지 않는 것 먼저
+            if (r.weakTests.isNotEmpty()) {
+                val weak = r.weakTests.sortedBy { if (it.cantFail) 0 else 1 }
+                val group = DefaultMutableTreeNode(WeakGroupNode(weak.size, weak.count { it.cantFail }))
+                for (w in weak) group.add(DefaultMutableTreeNode(WeakNode(w)))
+                root.add(group)
             }
         }
         model.reload()
@@ -216,6 +236,11 @@ class VerifyLensPanel(private val project: Project) : SimpleToolWindowPanel(true
     private fun navigate(node: Any?): Boolean {
         val user = (node as? DefaultMutableTreeNode)?.userObject
         if (user is ChangedTestNode) {
+            service.open(user.test.setKey, user.test.file, maxOf(1, user.test.line))
+            return true
+        }
+        if (user is WeakNode) {
+            if (user.test.removed) return false
             service.open(user.test.setKey, user.test.file, maxOf(1, user.test.line))
             return true
         }
@@ -298,6 +323,32 @@ class VerifyLensPanel(private val project: Project) : SimpleToolWindowPanel(true
                     append("${t.file.substringAfterLast('/')}:${t.line}", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, Colors.text("다름")))
                     append("   ${t.text.substringAfter(" — ", t.text)}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     toolTipText = html(esc(t.text) + I18n.t(" — 눌러서 검사로 이동", " — click to go to the test"))
+                }
+                is WeakGroupNode -> {
+                    // 예: Weak tests in this change  3 · 3 check no result
+                    icon = AllIcons.General.Warning
+                    append(I18n.t("이번 변경의 약한 검사", "Weak tests in this change"), SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
+                    val tail = if (o.cantFail > 0) " · " + I18n.t("결과를 확인하지 않음 ${o.cantFail}", "${o.cantFail} check no result") else ""
+                    append("  ${o.count}$tail", SimpleTextAttributes(SimpleTextAttributes.STYLE_BOLD, Colors.text(if (o.cantFail > 0) "다름" else "미확인")))
+                    toolTipText = html(
+                        esc(
+                            I18n.t(
+                                "이번 변경이 더하거나 바꾼 검사 가운데, 통과해도 아무것도 확인하지 못하는 것과 약해진 것입니다. 규칙으로 찾은 것이고 코드에 대한 판정은 아닙니다.",
+                                "Tests this change added or changed that pass without checking anything, or that it weakened. Found by rules; not a verdict on the code.",
+                            ),
+                        ),
+                    )
+                }
+                is WeakNode -> {
+                    // 예: ⚠ extra.test.ts:6   checks a constant · adds zero
+                    val w = o.test
+                    icon = if (w.cantFail) AllIcons.General.Warning else AllIcons.General.Information
+                    append("${w.file.substringAfterLast('/')}:${w.line}", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, Colors.text(if (w.cantFail) "다름" else "미확인")))
+                    append("   ${w.label}" + if (w.name.isNotEmpty()) " · ${w.name}" else "", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                    toolTipText = html(
+                        "<b>${esc(w.label)}</b> — ${esc(w.why)}" + (if (w.name.isNotEmpty()) "<br>${esc("\"${w.name}\" (${w.file}:${w.line})")}" else "<br>${esc("${w.file}:${w.line}")}") +
+                            if (w.removed) "" else I18n.t(" — 눌러서 검사로 이동", " — click to go to the test"),
+                    )
                 }
             }
         }

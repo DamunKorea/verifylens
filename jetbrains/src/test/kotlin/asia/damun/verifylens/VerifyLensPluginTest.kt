@@ -53,6 +53,8 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
             name == "testProcessLinesTypeRulesAndOwnTestsStayNotVerified" -> buildCouponRepo(dir)
             // 이 시험은 결과를 확인하지 않는 새 검사가 있는 저장소가 필요하다
             name == "testTestThatChecksNothingIsNotVerified" -> buildWeakTestRepo(dir)
+            // 이 시험은 요구사항 파일 없이 약한 검사(TS · 파이썬)만 있는 저장소가 필요하다
+            name == "testWeakTestsWithoutRequirementsFile" -> buildWeakNoRequirementsRepo(dir)
             // 이 시험은 프로젝트를 이은 폴더로 연다
             name == "testProjectOpenedThroughALinkedFolderShowsMarkers" -> buildLinkedRepo(dir, practice)
             practice != null -> copyTree(Path.of(practice), dir)
@@ -191,8 +193,13 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
         Files.delete(repo.resolve(".verifylens/requirements.md"))
         pressRaw("VerifyLens.CheckChanges")
         PlatformTestUtil.waitWithEventsDispatching("끝나지 않았습니다", { !service.busy && (service.result != null || service.lastProblem != null) }, 60)
-        assertNull(service.result)
-        assertTrue(service.lastProblem!!, service.lastProblem!!.startsWith("요구사항 파일(.verifylens/requirements.md)이 없습니다."))
+        // 0.23.0: 요구사항 파일이 없으면 약한 검사만 본다 (실패로 끝내지 않는다)
+        assertNull(service.lastProblem, service.lastProblem)
+        val weakOnly = service.result!!
+        assertEquals("weak", weakOnly.kind)
+        assertTrue(weakOnly.noRequirements)
+        assertTrue(weakOnly.rows.isEmpty())
+        assertTrue(weakOnly.notes.single(), weakOnly.notes.single().startsWith("요구사항 파일(.verifylens/requirements.md)이 없어 약한 검사만 봤습니다."))
 
         service.createRequirements()
         PlatformTestUtil.waitWithEventsDispatching("요구사항 파일이 열리지 않았습니다", { FileEditorManager.getInstance(project).selectedFiles.any { it.name == "requirements.md" } }, 60)
@@ -605,6 +612,9 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
         val rows = panel.rowTexts()
         rows.forEach { println("[VerifyLens 시험] 약한 검사 도구 창 | $it") }
         assertEquals("R1  Not verified · the linked test checks no result   Lock the account after 5 consecutive failures", rows[0])
+        // 요구사항 목록 아래의 「이번 변경의 약한 검사」 묶음 (0.23.0)
+        assertTrue(rows.toString(), rows.contains("Weak tests in this change  1 · 1 check no result"))
+        assertTrue(rows.toString(), rows.any { it.startsWith("auth.test.ts:") && it.endsWith("   no check · locks the account after 5 consecutive failures") })
         // 근거 사슬의 검사 칸도 판정과 맞다: 초록 「통과」가 아니라 회색 칸에 까닭 (0.29.1 엔진)
         panel.selectRequirement("R1")
         val chain = panel.chainTexts()
@@ -614,6 +624,48 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
         assertFalse(chain.toString(), chain.any { it.startsWith("✓ tests") })
         shot(panel, 420, 520, "tool-window-weak-test-en")
         assertNoKorean(panel.allTexts(), "tool window with a test that checks nothing")
+    }
+
+    fun testWeakTestsWithoutRequirementsFile() {
+        System.setProperty("verifylens.lang", "en")
+        val r = press("VerifyLens.CheckChanges")
+        r.weakTests.forEach { println("[VerifyLens 시험] 요구사항 없이 약한 검사 | ${it.file}:${it.line} ${it.kind} · ${it.label} · ${it.name}") }
+        // 요구사항 파일이 없으면 약한 검사만 본다: JS · TS 검사와 파이썬(pytest · unittest) 검사 (0.23.0, 엔진 0.31.0)
+        assertEquals("weak", r.kind)
+        assertTrue(r.noRequirements)
+        assertTrue(r.rows.isEmpty())
+        assertEquals(
+            listOf("tests/test_calc.py:5 no-check", "tests/test_calc.py:12 mock-typo", "test/extra.test.ts:6 constant"),
+            r.weakTests.map { "${it.file}:${it.line} ${it.kind}" },
+        )
+        assertTrue(r.weakTests.all { it.cantFail })
+        assertEquals("Weak tests in this change: 3 · 3 check no result", r.headline)
+
+        // 줄 끝 설명과 줄 번호 옆 경고: TS 와 파이썬 검사 파일 모두
+        val ts = VerifyLensLinePainter().getLineExtensions(project, file("test/extra.test.ts"), 5)!!.single().text.trim()
+        val py = VerifyLensLinePainter().getLineExtensions(project, file("tests/test_calc.py"), 11)!!.single().text.trim()
+        println("[VerifyLens 시험] 요구사항 없이 약한 검사 줄 끝 | $ts | $py")
+        assertEquals("← ⚠ Weak test · checks a constant", ts)
+        assertEquals("← ⚠ Weak test · not a real mock check", py)
+        assertEquals(1, VerifyLensService.getInstance(project).markers.lensesIn(file("test/extra.test.ts")).size)
+
+        val panel = VerifyLensPanel(project)
+        Disposer.register(testRootDisposable, panel)
+        val rows = panel.rowTexts()
+        rows.forEach { println("[VerifyLens 시험] 요구사항 없이 약한 검사 도구 창 | $it") }
+        assertEquals(
+            listOf(
+                "Weak tests in this change  3 · 3 check no result",
+                "test_calc.py:5   no check · test_adds_negative_numbers",
+                "test_calc.py:12   not a real mock check · test_calls_the_logger",
+                "extra.test.ts:6   checks a constant · adds zero",
+            ),
+            rows,
+        )
+        assertTrue(panel.headlineText(), panel.headlineText().startsWith("Weak tests in this change: 3"))
+        assertTrue(panel.allTexts().any { it.startsWith("There is no requirements file (.verifylens/requirements.md), so only weak tests were checked.") })
+        shot(panel, 420, 360, "tool-window-weak-only-en")
+        assertNoKorean(panel.allTexts(), "tool window with weak tests only")
     }
 
     fun testSampleHasNoChangedTests() {
@@ -743,6 +795,48 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
             ).joinToString("\n"),
         )
         Files.writeString(dir.resolve(".verifylens/junit.xml"), LOCKOUT_JUNIT)
+    }
+
+    /**
+     * 요구사항 파일이 없는 저장소: main 에 코드와 맞는 검사, 이번 변경(커밋 전)은 TS 검사 하나(같은 값끼리 비교)와
+     * 파이썬 검사 둘(확인 줄 없음 · 없는 mock 확인 이름)을 더한다. 모두 결과를 확인하지 않는 꼴이다.
+     */
+    private fun buildWeakNoRequirementsRepo(dir: Path) {
+        Files.createDirectories(dir.resolve("src"))
+        Files.createDirectories(dir.resolve("test"))
+        Files.createDirectories(dir.resolve("tests"))
+        git(dir, "init", "-q", "-b", "main")
+        Files.writeString(dir.resolve("src/calc.ts"), listOf("export function add(a: number, b: number) {", "  return a + b;", "}", "").joinToString("\n"))
+        Files.writeString(
+            dir.resolve("test/calc.test.ts"),
+            listOf("import { expect, it } from 'vitest';", "import { add } from '../src/calc';", "", "it('adds two numbers', () => {", "  expect(add(1, 2)).toBe(3);", "});", "").joinToString("\n"),
+        )
+        Files.writeString(dir.resolve("calc.py"), listOf("def add(a, b):", "    return a + b", "").joinToString("\n"))
+        git(dir, "add", "-A")
+        git(dir, "commit", "-q", "-m", "base: add")
+        git(dir, "checkout", "-q", "-b", "feature/more-tests")
+        Files.writeString(
+            dir.resolve("test/extra.test.ts"),
+            listOf("import { expect, it } from 'vitest';", "import { add } from '../src/calc';", "", "it('adds zero', () => {", "  add(1, 0);", "  expect(true).toBe(true);", "});", "").joinToString("\n"),
+        )
+        Files.writeString(
+            dir.resolve("tests/test_calc.py"),
+            listOf(
+                "from unittest import mock",
+                "from calc import add",
+                "",
+                "",
+                "def test_adds_negative_numbers():",
+                "    add(-1, -2)",
+                "",
+                "",
+                "def test_calls_the_logger():",
+                "    logger = mock.Mock()",
+                "    logger.info(\"added\")",
+                "    assert logger.info.called_once_with(\"added\")",
+                "",
+            ).joinToString("\n"),
+        )
     }
 
     private fun lockoutCode(increment: String) = listOf(

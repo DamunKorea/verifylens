@@ -36,6 +36,33 @@ class Lens {
     var head = ""
     var note = ""
     var title = ""
+
+    /** 약한 검사의 줄이면 true (엔진이 아니라 플러그인이 만든 표시, 0.23.0) */
+    var weak = false
+}
+
+/**
+ * 이번 변경의 약한 검사 하나 (0.23.0): 결과를 확인하지 않는 검사(cantFail)와 이번 변경에서 약해진 검사.
+ * 요구사항에 이어졌든 아니든 온다. JS · TS 와 파이썬(pytest · unittest) 검사 파일.
+ */
+class WeakTest {
+    var setKey = "A"
+    var file = ""
+    var line = 0
+
+    /** no-check · constant · mock-typo · loosened … (src/weaktests.ts 의 WeakKind) */
+    var kind = ""
+
+    /** 결과를 확인하지 않아 실패할 수 없는 꼴인가 (아니면 이번 변경에서 약해진 것) */
+    var cantFail = false
+    var label = ""
+    var why = ""
+
+    /** 검사 이름 (describe 이름까지). 파일 전체에 걸린 것이면 빈 글 */
+    var name = ""
+
+    /** 지운 검사: 줄 번호는 기준 커밋의 것이라 눌러서 갈 곳이 없다 */
+    var removed = false
 }
 
 class SetInfo {
@@ -132,6 +159,12 @@ class EngineResult {
 
     /** 요구사항별 점 그림 (계산할 수 있을 때만) */
     var dots: Map<String, AttemptDots> = emptyMap()
+
+    /** 이번 변경의 약한 검사 (0.23.0) */
+    var weakTests: List<WeakTest> = emptyList()
+
+    /** 요구사항 파일이 없어 약한 검사만 본 결과인가 (kind = weak) */
+    var noRequirements = false
     var requirements: String? = null
 
     /** 바뀌면 다시 확인할 파일들 (요구사항 파일 · 테스트 결과 후보) */

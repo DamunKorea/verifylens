@@ -9,6 +9,9 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import * as M from '../../vscode/src/model.ts';
 import { counts } from '../../src/summary.ts';
 import { stepTone } from '../../src/evidenceView.ts';
+import { analyzeResult } from '../../src/engine.ts';
+import { CANT_FAIL, weakLabel, weakWhy } from '../../src/weaktests.ts';
+import type { ResultSet } from '../../src/types.ts';
 
 /** 출력 모양이 바뀌면 올린다. 플러그인은 이 숫자가 다르면 결과를 쓰지 않는다. */
 const PROTOCOL = 1;
@@ -29,6 +32,27 @@ function args(argv: string[]): { cmd: string; opts: Record<string, string> } {
 
 const fail = (code: string, error: string, extra: Partial<Fail> = {}): Fail => ({ ok: false, protocol: PROTOCOL, code, error, ...extra });
 const L = M.L;
+
+/**
+ * 이번 변경의 약한 검사 (0.23.0, VS Code 문제 목록과 같은 글): 결과를 확인하지 않는 것(cantFail)과 이번 변경에서 약해진 것.
+ * 요구사항에 이어졌든 아니든 낸다. JS · TS 검사 파일과 파이썬(pytest · unittest) 검사 파일을 읽는다 (엔진 0.31.0).
+ */
+function weakOut(sets: ResultSet[]) {
+  const lang = M.getLang();
+  return sets.flatMap((set) =>
+    (set.weakTests ?? []).map((w) => ({
+      setKey: set.key,
+      file: w.file,
+      line: w.line,
+      kind: w.kind,
+      cantFail: CANT_FAIL.has(w.kind),
+      label: weakLabel(w.kind, lang),
+      why: weakWhy(w.kind, lang),
+      name: w.full || w.title || '',
+      removed: w.kind === 'removed',
+    })),
+  );
+}
 
 /** 화면에 그리는 데 필요한 것만 담는다. rows 는 treeModel, lenses 는 allLenses 그대로다. */
 function present(run: M.Run, extra: Record<string, unknown> = {}) {
@@ -85,7 +109,53 @@ function present(run: M.Run, extra: Record<string, unknown> = {}) {
     changedTests,
     chains,
     dots,
+    weakTests: weakOut(report.sets),
+    noRequirements: false,
     ...extra,
+  };
+}
+
+/**
+ * 요구사항 파일이 없을 때: 약한 검사만 본다 (CLI 의 `weak` · VS Code 문제 목록과 같은 입구, 0.23.0).
+ * 작업 폴더(커밋 전 · 새 파일 포함)를 기준 브랜치와 견준다. 요구사항 판정은 하지 않는다.
+ */
+function weakOnly(repo: string, base: string, current: string, reqFile: string, relReq: string) {
+  const set = analyzeResult({ key: 'A', repo, base, ref: 'HEAD', worktree: true });
+  const weak = weakOut([set]);
+  const nothing = weak.filter((w) => w.cantFail).length;
+  return {
+    ok: true,
+    protocol: PROTOCOL,
+    kind: 'weak',
+    repo,
+    base,
+    workingRef: current,
+    headline: weak.length
+      ? L(`이번 변경의 약한 검사 ${weak.length}개 · 결과를 확인하지 않음 ${nothing}개`, `Weak tests in this change: ${weak.length} · ${nothing} check no result`)
+      : L('이번 변경에 약한 검사가 없습니다', 'No weak tests in this change'),
+    context: L(`${current} + 커밋 전 변경 ← ${base} · 규칙으로 찾음`, `${current} + uncommitted changes ← ${base} · found by rules`),
+    status: '',
+    counts: {},
+    attention: nothing,
+    notes: [
+      L(
+        `요구사항 파일(${relReq})이 없어 약한 검사만 봤습니다. 요구사항을 한 줄씩 적어 두면 요구사항마다 근거 줄과 검사로 판정도 합니다.`,
+        `There is no requirements file (${relReq}), so only weak tests were checked. Write the requirements one per line to also check each one against the code and the tests.`,
+      ),
+    ],
+    demoHeadline: null,
+    sets: [{ key: set.key, label: set.label, ref: set.ref, sha: set.sha, wip: set.wip ?? null, onDisk: true, files: {} }],
+    rows: [],
+    lenses: [],
+    strips: {},
+    changedTests: {},
+    chains: {},
+    dots: {},
+    weakTests: weak,
+    noRequirements: true,
+    requirements: reqFile,
+    // 요구사항 파일이 생기면 다시 본다
+    watch: [reqFile],
   };
 }
 
@@ -144,7 +214,8 @@ function check(opts: Record<string, string>) {
   }
   const reqFile = reqPath(repo, opts.requirements);
   const relReq = relative(repo, reqFile).split('\\').join('/');
-  if (!existsSync(reqFile)) return fail('no-requirements', L(`요구사항 파일(${relReq})이 없습니다.`, `There is no requirements file (${relReq}).`), { repo, requirements: reqFile });
+  // 요구사항 파일이 없으면 약한 검사만 본다 (0.23.0). 전에는 「요구사항 파일이 없습니다」로 끝났다.
+  if (!existsSync(reqFile)) return weakOnly(repo, base, current, reqFile, relReq);
   const setting = (opts.report ?? '').trim();
   const run = M.runRepo({ repo, base, a: current, reqFile, junitA: M.findReport(repo, setting), workingRef: current, worktree: true });
   // 저장할 때 다시 볼지 정하는 데 쓰는 파일들: 요구사항 파일과 테스트 결과 후보.

@@ -141,7 +141,12 @@ class VerifyLensService(private val project: Project) : Disposable {
             lastProblem = null
             markers.apply(r)
             if (!silent) {
-                for (n in r.notes) Notify.warn(project, n)
+                if (r.noRequirements) {
+                    // 요구사항 파일이 없어 약한 검사만 봤다 (0.23.0): 알리고, 요구사항 파일을 만들 수 있게 한다
+                    Notify.info(project, r.notes.joinToString(" "), I18n.t("요구사항 파일 만들기", "Create requirements file") to { createRequirements() })
+                } else {
+                    for (n in r.notes) Notify.warn(project, n)
+                }
                 r.demoHeadline?.let { Notify.info(project, it) }
             }
         } else if (silent) {
@@ -219,7 +224,8 @@ class VerifyLensService(private val project: Project) : Disposable {
 
     companion object {
         private val LOG = Logger.getInstance(VerifyLensService::class.java)
-        private val CODE_FILE = Regex("""\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$""")
+        // 파이썬 검사 파일도 약한 검사로 읽으므로(0.23.0) 저장하면 다시 본다
+        private val CODE_FILE = Regex("""\.(ts|tsx|js|jsx|mts|cts|mjs|cjs|py)$""")
         private const val RECHECK_DELAY_MS = 800
         fun noNode(): String = I18n.t(
             "Node.js 를 찾지 못했습니다. VerifyLens 는 분석 엔진을 이 PC 의 Node.js 로 돌립니다. " +

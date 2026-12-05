@@ -1,5 +1,6 @@
 package asia.damun.verifylens
 
+import com.intellij.icons.AllIcons
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.editor.EditorLinePainter
@@ -97,6 +98,41 @@ class Markers(private val project: Project) {
             h.putUserData(LENS, lens)
             applied += model to h
         }
+        // 약한 검사의 줄 (0.23.0): 줄 번호 옆 경고 아이콘과 줄 끝 설명. 줄 배경은 칠하지 않는다 (코드에 대한 판정이 아니므로).
+        for (w in r.weakTests) {
+            if (w.removed) continue
+            val vf = fileFor(r, w.setKey, w.file) ?: continue
+            val doc = docs.getDocument(vf) ?: continue
+            if (w.line < 1 || w.line > doc.lineCount) continue
+            val lens = weakLens(w)
+            val model = DocumentMarkupModel.forDocument(doc, project, true)
+            val h = model.addRangeHighlighter(
+                doc.getLineStartOffset(w.line - 1),
+                doc.getLineEndOffset(w.line - 1),
+                HighlighterLayer.ADDITIONAL_SYNTAX,
+                TextAttributes().apply { errorStripeColor = Colors.text(lens.overall) },
+                HighlighterTargetArea.LINES_IN_RANGE,
+            )
+            h.gutterIconRenderer = LensGutterIcon(project, lens)
+            h.errorStripeTooltip = "${lens.title} — ${lens.reqText}"
+            h.putUserData(LENS, lens)
+            applied += model to h
+        }
+    }
+
+    /** 약한 검사 하나를 근거 줄과 같은 모양의 표시로 바꾼다. 결과를 확인하지 않는 것은 「다름」 색, 약해진 것은 「미확인」 색. */
+    private fun weakLens(w: WeakTest) = Lens().apply {
+        setKey = w.setKey
+        file = w.file
+        line = w.line
+        endLine = w.line
+        overall = if (w.cantFail) "다름" else "미확인"
+        severity = if (w.cantFail) "warn" else "info"
+        head = "⚠ " + I18n.t("약한 검사", "Weak test")
+        note = w.label
+        title = "VerifyLens · $head — ${w.label}"
+        reqText = w.why + if (w.name.isNotEmpty()) " (\"${w.name}\")" else ""
+        weak = true
     }
 
     fun clear() {
@@ -142,7 +178,7 @@ class Markers(private val project: Project) {
 
 /** 줄 번호 옆 아이콘. 누르면 VerifyLens 도구 창을 연다. */
 private class LensGutterIcon(private val project: Project, private val lens: Lens) : GutterIconRenderer(), DumbAware {
-    override fun getIcon(): Icon = VerifyLensIcons.gutter(lens.overall)
+    override fun getIcon(): Icon = if (lens.weak) (if (lens.severity == "warn") AllIcons.General.Warning else AllIcons.General.Information) else VerifyLensIcons.gutter(lens.overall)
 
     override fun getTooltipText(): String = "${lens.title} — ${lens.reqText}"
 
