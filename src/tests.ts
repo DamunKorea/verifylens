@@ -16,7 +16,10 @@ export function parseJunit(xml: string): TestCase[] {
     let message = '';
     const fm = body.match(/<failure[^>]*message="([^"]*)"/) ?? attrs.match(/\bfailure="([^"]*)"/);
     if (fm) message = decode(fm[1]).split('\n').filter((x) => x.trim()).join(' · ');
-    out.push({ name, status: hasFail ? 'fail' : skipped ? 'skip' : 'pass', message });
+    // 검사 파일: file="…" 또는 파일 경로처럼 생긴 classname (Vitest). node:test 의 classname 은 파일이 아니다
+    const cls = decode((attrs.match(/\bfile="([^"]*)"/) ?? attrs.match(/\bclassname="([^"]*)"/) ?? [])[1] ?? '');
+    const file = /\.[cm]?[jt]sx?$/.test(cls) ? cls.replace(/\\/g, '/') : undefined;
+    out.push({ name, status: hasFail ? 'fail' : skipped ? 'skip' : 'pass', message, ...(file ? { file } : {}) });
   }
   return out;
 }
@@ -25,13 +28,15 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 
 /** Jest · Vitest 의 JSON 보고서 (--json / --reporter=json) */
 function parseJestJson(text: string): TestCase[] {
-  const j = JSON.parse(text) as { testResults?: { assertionResults?: { fullName?: string; title?: string; ancestorTitles?: string[]; status?: string; failureMessages?: string[] }[] }[] };
+  const j = JSON.parse(text) as { testResults?: { name?: string; assertionResults?: { fullName?: string; title?: string; ancestorTitles?: string[]; status?: string; failureMessages?: string[] }[] }[] };
   const out: TestCase[] = [];
   for (const f of j.testResults ?? []) {
+    // Jest 는 검사 파일의 절대 경로를 준다 (저장소 기준으로 바꾸는 것은 쓰는 쪽에서)
+    const file = f.name ? f.name.replace(/\\/g, '/') : undefined;
     for (const a of f.assertionResults ?? []) {
       const name = a.fullName || [...(a.ancestorTitles ?? []), a.title ?? ''].join(' ').trim();
       const message = (a.failureMessages ?? []).join('\n').replace(ANSI, '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 3).join(' · ');
-      out.push({ name, status: a.status === 'passed' ? 'pass' : a.status === 'failed' ? 'fail' : 'skip', message });
+      out.push({ name, status: a.status === 'passed' ? 'pass' : a.status === 'failed' ? 'fail' : 'skip', message, ...(file ? { file } : {}) });
     }
   }
   return out;

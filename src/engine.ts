@@ -939,6 +939,23 @@ function lookTests(req: Requirement, s: ResultSet, ev: Evidence, linked: TestCas
   return { names: ranked.slice(0, 3).map((x) => x.a.full), total: pool.length };
 }
 
+/** 검사 이름이 요구사항의 낱말(넓은 낱말 · 채움 낱말 빼고)을 몇 개 담았는가 (「한 칸 틀려 보기」가 관련 검사를 고를 때, 0.32.0) */
+export function reqWordsIn(req: Requirement, name: string): number {
+  const real = (x: string) => !BROAD.has(x) && !FILLER.has(x);
+  const words = new Set([...req.tokens, ...req.concepts.flat()].filter(real));
+  return new Set([...tokenize(normalizePhrases(plainNumbers(name))), ...conceptsFor(name).flat()].filter((x) => words.has(x))).size;
+}
+
+/** 검사 파일이 근거 파일과 이름이 짝인가 (login.test.ts ↔ login.ts, 폴더는 따지지 않는다) */
+export function sameStem(testFile: string, codeFile: string): boolean {
+  return stemOf(testFile) === stemOf(codeFile);
+}
+
+/** 「한 칸 틀려 보기」 결과를 넣은 뒤 판정을 다시 낸다 (0.32.0) */
+export function resummarize(report: Report): void {
+  report.summaries = report.reqs.map((r) => summarize(r, report.sets));
+}
+
 /** 바뀐 검사가 이 요구사항의 검사인가: 이어진 실행 결과와 이름이 같거나, 그 이름(지금 · 전 이름 · describe 포함)이 이 요구사항에 이어지면 */
 function editLinked(req: Requirement, e: TestEdit, mapped: TestCase[], ev: Evidence): boolean {
   if (mapped.some((t) => sameTestName(t.name, e.full) || sameTestName(t.name, e.title))) return true;
@@ -1031,5 +1048,16 @@ function summarize(req: Requirement, sets: ResultSet[]): ReqSummary {
   if (overall === '확인됨' && evs.some((e) => e.outsideChange)) overall = '미확인';
   // 통과한 이어진 검사가 모두 「통과해도 아무것도 확인하지 못하는」 검사면 그 통과는 근거가 아니다 (0.29.0)
   if (overall === '확인됨' && evs.some((e) => e.cantFail)) overall = '미확인';
+  // 「한 칸 틀려 보기」(--nudge, 0.32.0). 근거 줄을 한 칸 틀리게 바꿨을 때:
+  // - 요구사항 낱말을 이름에 담은 검사가 실패했으면, 그 검사가 이 줄을 지킨다 → 검사만 없던 「미확인」은 「확인됨」.
+  //   숫자 끝값이 애매하거나 · 다른 조건이 걸렸거나 · 검사 없이 받는 곳이 있는 것은 그대로 둔다 (검사가 지키는 것과 요구사항이 맞는지는 다른 문제)
+  // - 관련 검사가 모두 그대로 통과했으면, 이름이 이어진 「확인됨」도 근거가 아니다 → 「미확인」 (까닭 unguarded)
+  if (evs.every((e) => e.nudge)) {
+    const guarded = evs.every((e) => e.nudge!.verdict === 'guarded' && e.nudge!.named);
+    // 근거 줄이 변경 밖이어도, PR 이 바꾼 그 함수(요구사항이 이름을 댄 것)를 틀려 보고 PR 의 검사가 잡았으면 변경 밖은 걸림이 아니다
+    const plain = evs.every((e) => e.evidence.unit && (!e.outsideChange || e.nudge!.via === 'pr-code') && !e.evidence.caveat && !e.evidence.unchecked && !e.evidence.stateUnread && !e.evidence.noWindow);
+    if (overall === '미확인' && guarded && plain && !unsettled && !boundaryBad && !anyFail) overall = '확인됨';
+    if (overall === '확인됨' && evs.some((e) => e.nudge!.verdict === 'unguarded')) overall = '미확인';
+  }
   return { req, relation, overall, notes };
 }

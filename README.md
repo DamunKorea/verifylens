@@ -169,6 +169,8 @@ npx -y github:DamunKorea/verifylens ci --pr 123 --run-tests --lang en
 
 The requirements come from the pull request text and the issues it closes, read with your own `gh` (only the text; no requirements file needed). The code is read from your local git, and `--run-tests` runs your tests here (Vitest, Jest or node:test; or `--test-command "…"`) and uses the results. Your code does not leave your machine.
 
+**Does a passing test really guard the line? (`--nudge`, since 0.32.0, opt-in).** Add `--nudge` to `--run-tests`: each requirement's evidence line is changed on purpose by one step (`5` → `6`, `>=` → `>`, a condition turned around, one call removed), its tests run again, and the file is put back. A test that now fails guards that line; if they all still pass, no test does, and the requirement is not called Verified. Only lines the pull request changed are nudged (at most 12 runs). It needs tests that run on your machine from the source files; it says when it could not nudge, and why. How it was measured, and what it gets wrong: [CHANGELOG](vscode/CHANGELOG.md) and [known mistakes](docs/known-mistakes.md).
+
 **Weak tests are listed too.** Tests the change added or changed that check no result (no check, `expect(true).toBe(true)`, a matcher without `()`, the value just given to a mock, an async check without `await`, a check only inside `catch`) or that it weakened (a loosened or flipped check, a skipped or removed test). A requirement linked only to tests that check nothing is not counted as Verified. They are found by rules: lines that were already weak before the change are not listed. Python test files (`test_*.py`, `*_test.py`) are read for weak tests too.
 
 From a clone of this repository, the same commands run as `node src/cli.ts …`:

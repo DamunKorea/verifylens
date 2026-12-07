@@ -303,7 +303,7 @@ function analyzeFile(file, content, changed) {
     [ts.SyntaxKind.ExclamationEqualsEqualsToken]: "!==",
     [ts.SyntaxKind.ExclamationEqualsToken]: "!=="
   };
-  const FLIP2 = { ">": "<", ">=": "<=", "<": ">", "<=": ">=", "===": "===", "!==": "!==" };
+  const FLIP3 = { ">": "<", ">=": "<=", "<": ">", "<=": ">=", "===": "===", "!==": "!==" };
   const NOT = { ">": "<=", ">=": "<", "<": ">=", "<=": ">", "===": "!==", "!==": "===" };
   const isCmp = (n) => ts.isBinaryExpression(n) && CMP[n.operatorToken.kind] !== void 0;
   const isFnLike = (n) => ts.isFunctionLike(n);
@@ -467,7 +467,7 @@ function analyzeFile(file, content, changed) {
     if (isPureNum(l) && isPureNum(r)) return null;
     if (isPureNum(l) || evalNum(r) === void 0 && evalNum(l) !== void 0) {
       [l, r] = [r, l];
-      op = FLIP2[op];
+      op = FLIP3[op];
     }
     const lit = evalNum(r);
     let ref;
@@ -1574,6 +1574,14 @@ var init_numeric = __esm({
           en: "Make the linked test actually check the result (see the line under \u201CWeak tests\u201D). Use the value the requirement states as the expected value, then run it again."
         }
       },
+      // 「한 칸 틀려 보기」(--nudge): 근거 줄을 한 칸 틀리게 바꿔도 요구사항 낱말을 담은 검사가 모두 그대로 통과했다 (0.32.0)
+      unguarded: {
+        label: { ko: "\uC774 \uC904\uC744 \uD55C \uCE78 \uD2C0\uB824\uB3C4 \uAC80\uC0AC\uAC00 \uBAA8\uB450 \uD1B5\uACFC", en: "tests still pass when this line is off by one step" },
+        action: {
+          ko: "\uC774 \uC904\uC744 \uC9C0\uD0A4\uB294 \uAC80\uC0AC\uAC00 \uC5C6\uB2E4. \uC694\uAD6C\uC0AC\uD56D\uC774 \uB9D0\uD558\uB294 \uB05D\uAC12(\uC608: 5\uBC88\uC9F8\uC5D0\uB294 \uC7A0\uAE30\uACE0 4\uBC88\uC9F8\uC5D0\uB294 \uC548 \uC7A0\uAE40)\uC744 \uC9C1\uC811 \uB123\uB294 \uAC80\uC0AC\uB97C \uB354\uD558\uACE0 \uB2E4\uC2DC \uB3CC\uB9B0\uB2E4.",
+          en: "No test guards this line. Add a test that hits the edge the requirement states (for example: locked on the 5th attempt, not on the 4th), then run it again."
+        }
+      },
       "own-test": {
         label: { ko: "\uC774\uBC88 \uBCC0\uACBD\uC758 \uC0C8 \uAC80\uC0AC\uB85C\uB9CC \uC774\uC5B4\uC9D0", en: "linked only by this change\u2019s new tests" },
         action: {
@@ -1711,7 +1719,9 @@ function parseJunit(xml) {
     let message = "";
     const fm = body.match(/<failure[^>]*message="([^"]*)"/) ?? attrs.match(/\bfailure="([^"]*)"/);
     if (fm) message = decode(fm[1]).split("\n").filter((x) => x.trim()).join(" \xB7 ");
-    out.push({ name, status: hasFail ? "fail" : skipped ? "skip" : "pass", message });
+    const cls3 = decode((attrs.match(/\bfile="([^"]*)"/) ?? attrs.match(/\bclassname="([^"]*)"/) ?? [])[1] ?? "");
+    const file = /\.[cm]?[jt]sx?$/.test(cls3) ? cls3.replace(/\\/g, "/") : void 0;
+    out.push({ name, status: hasFail ? "fail" : skipped ? "skip" : "pass", message, ...file ? { file } : {} });
   }
   return out;
 }
@@ -1719,10 +1729,11 @@ function parseJestJson(text) {
   const j = JSON.parse(text);
   const out = [];
   for (const f of j.testResults ?? []) {
+    const file = f.name ? f.name.replace(/\\/g, "/") : void 0;
     for (const a of f.assertionResults ?? []) {
       const name = a.fullName || [...a.ancestorTitles ?? [], a.title ?? ""].join(" ").trim();
       const message = (a.failureMessages ?? []).join("\n").replace(ANSI, "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 3).join(" \xB7 ");
-      out.push({ name, status: a.status === "passed" ? "pass" : a.status === "failed" ? "fail" : "skip", message });
+      out.push({ name, status: a.status === "passed" ? "pass" : a.status === "failed" ? "fail" : "skip", message, ...file ? { file } : {} });
     }
   }
   return out;
@@ -3580,14 +3591,25 @@ function lookTests(req, s, ev, linked) {
   const ranked = pool.map((a, i) => ({ a, i, o: overlap(a) })).sort((x, y) => y.o - x.o || x.i - y.i);
   return { names: ranked.slice(0, 3).map((x) => x.a.full), total: pool.length };
 }
+function reqWordsIn(req, name) {
+  const real = (x) => !BROAD2.has(x) && !FILLER.has(x);
+  const words2 = new Set([...req.tokens, ...req.concepts.flat()].filter(real));
+  return new Set([...tokenize(normalizePhrases(plainNumbers(name))), ...conceptsFor(name).flat()].filter((x) => words2.has(x))).size;
+}
+function sameStem(testFile, codeFile) {
+  return stemOf(testFile) === stemOf(codeFile);
+}
+function resummarize(report) {
+  report.summaries = report.reqs.map((r) => summarize(r, report.sets));
+}
 function editLinked(req, e, mapped, ev) {
   if (mapped.some((t) => sameTestName(t.name, e.full) || sameTestName(t.name, e.title))) return true;
   const names = [e.full, e.title, ...e.was ? [e.was] : []];
   return names.some((name) => mapTests(req, [{ name, status: "pass", message: "" }], ev).length > 0);
 }
-function testStatus(ts4) {
-  if (ts4.some((t) => t.status === "fail")) return "\uC2E4\uD328";
-  if (ts4.some((t) => t.status === "pass")) return "\uD1B5\uACFC";
+function testStatus(ts5) {
+  if (ts5.some((t) => t.status === "fail")) return "\uC2E4\uD328";
+  if (ts5.some((t) => t.status === "pass")) return "\uD1B5\uACFC";
   return "\uBBF8\uC2E4\uD589";
 }
 function evaluate(sets, reqs, repo, base2) {
@@ -3653,6 +3675,12 @@ function summarize(req, sets) {
   if (ownOnly) overall = relation.kind === "\uBD88\uC77C\uCE58" || boundaryBad ? "\uB2E4\uB984" : "\uBBF8\uD655\uC778";
   if (overall === "\uD655\uC778\uB428" && evs.some((e) => e.outsideChange)) overall = "\uBBF8\uD655\uC778";
   if (overall === "\uD655\uC778\uB428" && evs.some((e) => e.cantFail)) overall = "\uBBF8\uD655\uC778";
+  if (evs.every((e) => e.nudge)) {
+    const guarded = evs.every((e) => e.nudge.verdict === "guarded" && e.nudge.named);
+    const plain = evs.every((e) => e.evidence.unit && (!e.outsideChange || e.nudge.via === "pr-code") && !e.evidence.caveat && !e.evidence.unchecked && !e.evidence.stateUnread && !e.evidence.noWindow);
+    if (overall === "\uBBF8\uD655\uC778" && guarded && plain && !unsettled && !boundaryBad && !anyFail) overall = "\uD655\uC778\uB428";
+    if (overall === "\uD655\uC778\uB428" && evs.some((e) => e.nudge.verdict === "unguarded")) overall = "\uBBF8\uD655\uC778";
+  }
   return { req, relation, overall, notes };
 }
 var CODE_EXT, TEST_FILE, litMatches, leftHits, COUNTED, COUNT_LEFT, PERIOD_UNITS, fitsUnit, numberPart, BODY_WEIGHT, SAME_THING, sameThing, SOURCE_RANK, GENERIC, MEASURE, FILLER, UNIQUE, PER_PERIOD, PERIOD_NAME, TIME_CMP, SAME_AGAIN, FIXED_REQ, FIXED_MONEY, TWICE_TEST, isUniqueReq, DUP_GUARD, ERROR_TEXT, STRONG_DUP, STATE_LIT, IRREGULAR, ACTION_REQ, ACTION_VERBS, NOT_STATE, STATE_LEAD, STATE_WHO, subjectOf, AGE, WEAK_NAME, TIME_UNIT, TIME_NAME, TIME_WORDS, QUALIFIER, nameCore, sameName, conflictSay, severity, ORD_EN, ORD_KO, NEGATIVE_TEST, plainNumbers, WORD_NUMBER, ORDINAL, namedNumbers, LIMIT_TEST, BROAD2, stemOf, dirOf, joinPath;
@@ -3970,6 +3998,478 @@ var init_demo = __esm({
   }
 });
 
+// src/nudge.ts
+import { existsSync as existsSync3, readFileSync as readFileSync2, rmSync, writeFileSync, mkdirSync as mkdirSync2 } from "node:fs";
+import { dirname as dirname3, isAbsolute as isAbsolute2, join as join3, posix, relative as relative2 } from "node:path";
+import { spawnSync } from "node:child_process";
+import ts4 from "typescript";
+function bump(text, value) {
+  const m = /^0([xob])/i.exec(text);
+  if (m) {
+    const radix = { x: 16, o: 8, b: 2 }[m[1].toLowerCase()];
+    return `0${m[1]}${(value + 1).toString(radix)}`;
+  }
+  return String(value + 1);
+}
+function findSites(file, raw, unit, changed, req) {
+  const bom = raw.startsWith("\uFEFF") ? 1 : 0;
+  const text = raw.slice(bom);
+  const sf = ts4.createSourceFile(file, text, ts4.ScriptTarget.Latest, true, kindOf(file));
+  const lineOf2 = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
+  const ok = (l) => l >= unit.startLine && l <= unit.endLine && (!changed || changed.has(l));
+  const nums = /* @__PURE__ */ new Set([...req.numbers, ...req.constraints.map((c) => c.value)]);
+  const out = [];
+  const add = (node, to, rank2) => {
+    const start = node.getStart(sf);
+    const l = lineOf2(start);
+    if (!ok(l)) return;
+    out.push({ line: l, start: start + bom, end: node.getEnd() + bom, from: node.getText(sf), to, rank: rank2 });
+  };
+  const visit = (n) => {
+    if (ts4.isNumericLiteral(n)) {
+      const value = Number(n.text);
+      const index = ts4.isElementAccessExpression(n.parent) && n.parent.argumentExpression === n;
+      if (Number.isFinite(value) && !index) add(n, bump(n.getText(sf).replace(/_/g, ""), value), nums.has(value) ? 0 : 2);
+    } else if (ts4.isBinaryExpression(n)) {
+      const op = n.operatorToken.getText(sf);
+      const reqNum = (e) => ts4.isNumericLiteral(e) && nums.has(Number(e.text));
+      const edge = nums.size ? reqNum(n.left) || reqNum(n.right) : lineOf2(n.operatorToken.getStart(sf)) === unit.startLine;
+      if (FLIP2[op]) add(n.operatorToken, FLIP2[op], RELATIONAL.has(op) ? edge ? 1 : 2 : 3);
+    } else if (n.kind === ts4.SyntaxKind.TrueKeyword) add(n, "false", 4);
+    else if (n.kind === ts4.SyntaxKind.FalseKeyword) add(n, "true", 4);
+    if (ts4.isIfStatement(n) || ts4.isConditionalExpression(n)) {
+      const c = ts4.isIfStatement(n) ? n.expression : n.condition;
+      add(c, `!(${c.getText(sf)})`, 5);
+    }
+    if (ts4.isExpressionStatement(n)) {
+      const e = ts4.isAwaitExpression(n.expression) ? n.expression.expression : n.expression;
+      if (ts4.isCallExpression(e) && e.expression.kind !== ts4.SyntaxKind.SuperKeyword) add(n.expression, DROP, 6);
+    }
+    ts4.forEachChild(n, visit);
+  };
+  visit(sf);
+  const seen = /* @__PURE__ */ new Set();
+  return out.filter((s) => {
+    const k = `${s.start}:${s.end}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).sort((a, b) => a.rank - b.rank || Number(b.line === unit.startLine) - Number(a.line === unit.startLine) || a.start - b.start);
+}
+function pickTestFiles(repo, req, rr, set, unit, tracked, changedTests2 = []) {
+  const rel = (f) => (isAbsolute2(f) ? relative2(repo, f) : f).replace(/\\/g, "/");
+  const out = [];
+  const push = (f) => {
+    if (!f) return;
+    const r = rel(f);
+    if (!out.includes(r) && existsSync3(join3(repo, r))) out.push(r);
+  };
+  for (const t of rr.tests) push(t.file);
+  for (const a of set.addedTests ?? []) if (reqWordsIn(req, a.full) > 0) push(a.file);
+  for (const a of set.addedTests ?? []) if (sameStem(a.file, unit.file)) push(a.file);
+  for (const f of tracked) if (TEST_CODE.test(f) && sameStem(f, unit.file)) push(f);
+  const withAdded = (f) => (set.addedTests ?? []).some((a) => rel(a.file) === f);
+  for (const f of changedTests2) if (withAdded(f)) push(f);
+  for (const f of changedTests2) push(f);
+  return out.slice(0, MAX_FILES);
+}
+function isGenerated(file, raw = "") {
+  if (/(^|\/)(dist|build|out)\/|\.min\.[cm]?js$|\.bundle\.[cm]?js$/.test(file.replace(/\\/g, "/"))) return true;
+  return raw.split("\n", 200).some((l) => l.length > 2e3);
+}
+function codeNames(text, lastOnly = false) {
+  const out = /* @__PURE__ */ new Set();
+  const add = (w) => {
+    if (w.length >= 2 && !NOT_NAME.has(w) && /^[A-Za-z_$][\w$]*$/.test(w) && !/^[A-Z]{1,4}$/.test(w)) out.add(w);
+  };
+  const each = (name) => {
+    const parts = name.split(/[.#]/);
+    for (const w of lastOnly ? parts.slice(-1) : parts) add(w);
+  };
+  for (const m of text.matchAll(/`([^`]+)`/g)) if (/^[\w$.#]+(\(\))?$/.test(m[1])) each(m[1].replace(/\(\)$/, ""));
+  const prose = text.replace(/`[^`]*`/g, " ");
+  for (const m of prose.matchAll(/[A-Za-z_$][\w$]*(?:[.#][A-Za-z_$][\w$]*)+|\b[a-z]+[A-Z][\w$]*/g)) each(m[0]);
+  return [...out];
+}
+function memberFns(file, raw) {
+  const text = raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
+  const sf = ts4.createSourceFile(file, text, ts4.ScriptTarget.Latest, true, kindOf(file));
+  const lineOf2 = (p) => sf.getLineAndCharacterOfPosition(p).line + 1;
+  const isFn2 = (n) => ts4.isFunctionExpression(n) || ts4.isArrowFunction(n);
+  const out = [];
+  const visit = (n) => {
+    let name;
+    let fn;
+    if (ts4.isBinaryExpression(n) && n.operatorToken.kind === ts4.SyntaxKind.EqualsToken && ts4.isPropertyAccessExpression(n.left) && isFn2(n.right)) [name, fn] = [n.left.getText(sf), n.right];
+    else if (ts4.isPropertyAssignment(n) && isFn2(n.initializer)) [name, fn] = [n.name.getText(sf), n.initializer];
+    else if (ts4.isMethodDeclaration(n) && n.body && ts4.isObjectLiteralExpression(n.parent)) [name, fn] = [n.name.getText(sf), n];
+    if (name && fn) out.push({ fn: name, startLine: lineOf2(fn.getStart(sf)), endLine: lineOf2(fn.getEnd()) });
+    ts4.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+function nameMatch(fn, names) {
+  const last = fn.split(".").pop() ?? fn;
+  return names.some((n) => last === n || n.length >= 4 && last.includes(n));
+}
+function makeReach(repo, tracked) {
+  const have = new Set(tracked.map((f) => f.replace(/\\/g, "/")));
+  const edges = /* @__PURE__ */ new Map();
+  let self = null;
+  try {
+    const pkg = JSON.parse(readFileSync2(join3(repo, "package.json"), "utf8"));
+    const entries = /* @__PURE__ */ new Map();
+    const strings = (v) => typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
+    const ex = pkg.exports;
+    if (typeof ex === "string" || Array.isArray(ex)) entries.set(".", strings(ex));
+    else if (ex && typeof ex === "object") {
+      const keys = Object.keys(ex);
+      if (keys.every((k) => k.startsWith("."))) for (const k of keys) entries.set(k, strings(ex[k]));
+      else entries.set(".", strings(ex));
+    }
+    entries.set(".", [...entries.get(".") ?? [], ...strings(pkg.main), ...strings(pkg.module)]);
+    if (pkg.name) self = { name: pkg.name, entries };
+  } catch {
+    self = null;
+  }
+  const norm3 = (p) => posix.normalize(p).replace(/^\.\//, "");
+  const resolveRel = (base2) => {
+    const tries = [base2];
+    const swap = { ".js": [".ts", ".tsx"], ".jsx": [".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
+    const ext = posix.extname(base2);
+    for (const e of swap[ext] ?? []) tries.push(base2.slice(0, -ext.length) + e);
+    for (const e of EXT) tries.push(base2 + e);
+    for (const e of EXT) tries.push(`${base2}/index${e}`);
+    return tries.map(norm3).find((t) => have.has(t)) ?? null;
+  };
+  const deps = (file) => {
+    const hit = edges.get(file);
+    if (hit) return hit;
+    const out = [];
+    let text = "";
+    try {
+      text = readFileSync2(join3(repo, file), "utf8");
+    } catch {
+      text = "";
+    }
+    if (text.length < 3e6) {
+      for (const r of ts4.preProcessFile(text, true, true).importedFiles) {
+        const spec = r.fileName;
+        if (spec.startsWith(".")) {
+          const t = resolveRel(posix.join(posix.dirname(file), spec));
+          if (t) out.push(t);
+        } else if (self && (spec === self.name || spec.startsWith(`${self.name}/`))) {
+          const sub = spec === self.name ? "." : `.${spec.slice(self.name.length)}`;
+          const list2 = self.entries.get(sub) ?? (sub === "." ? [] : [sub]);
+          for (const e of list2) {
+            const t = resolveRel(norm3(e));
+            if (t) out.push(t);
+          }
+        }
+      }
+    }
+    edges.set(file, out);
+    return out;
+  };
+  return (from, target) => {
+    const goal = norm3(target.replace(/\\/g, "/"));
+    const seen = /* @__PURE__ */ new Set();
+    const queue = [norm3(from.replace(/\\/g, "/"))];
+    while (queue.length && seen.size < 4e3) {
+      const f = queue.shift();
+      if (f === goal) return true;
+      if (seen.has(f)) continue;
+      seen.add(f);
+      for (const d of deps(f)) if (!seen.has(d)) queue.push(d);
+    }
+    return false;
+  };
+}
+function fileCommand(plan, files, report) {
+  const q = files.map((f) => `"${f}"`).join(" ");
+  if (plan.framework === "Vitest") return { command: `npx vitest run ${q} --reporter=junit --outputFile=${report}`, report };
+  if (plan.framework === "Jest") return { command: `npx jest ${q} --json --outputFile=${report}`, report };
+  if (plan.framework === "node:test") {
+    const node = plan.command.split(" --test")[0];
+    return { command: `${node} --test --test-reporter=junit --test-reporter-destination=${report} ${q}`, report };
+  }
+  return { command: plan.command, report: plan.report };
+}
+function markerPath(repo) {
+  return join3(git(repo, ["rev-parse", "--absolute-git-dir"]).trim(), "verifylens-nudge.json");
+}
+function restoreLeftover(repo) {
+  const marker = markerPath(repo);
+  if (!existsSync3(marker)) return null;
+  const { file, text } = JSON.parse(readFileSync2(marker, "utf8"));
+  writeFileSync(join3(repo, file), text, "utf8");
+  rmSync(marker, { force: true });
+  return file;
+}
+function runNudges(o) {
+  const { repo, base: base2, head, report, set, plan } = o;
+  const say = o.say ?? (() => {
+  });
+  const maxRuns = o.maxRuns ?? 12;
+  const timeoutMs = o.timeoutMs ?? 5 * 6e4;
+  const left = restoreLeftover(repo);
+  if (left) say(L(`\uC9C0\uB09C\uBC88 \u300C\uD55C \uCE78 \uD2C0\uB824 \uBCF4\uAE30\u300D\uAC00 \uB3C4\uC911\uC5D0 \uBA48\uCDB0 \uBC14\uB010 \uCC44 \uB0A8\uC740 \uD30C\uC77C\uC744 \uB418\uB3CC\uB838\uC2B5\uB2C8\uB2E4: ${left}`, `Restored a file the last nudge run left changed: ${left}`));
+  let lines2 = null;
+  try {
+    lines2 = changedLines(repo, base2, head);
+  } catch {
+    lines2 = null;
+  }
+  let tracked = [];
+  try {
+    tracked = trackedFiles(repo, head);
+  } catch {
+    tracked = [];
+  }
+  const passedBefore = set.tests.filter((t) => t.status === "pass");
+  const isAdded = (name) => (set.addedTests ?? []).some((a) => sameTestName(name, a.full) || sameTestName(name, a.title));
+  const changedTests2 = [...lines2?.keys() ?? []].map(slash).filter((f) => TEST_CODE.test(f) && existsSync3(join3(repo, f)));
+  const reach = makeReach(repo, tracked);
+  const wasPass = (name) => passedBefore.some((t) => sameTestName(t.name, name));
+  const reportFile = join3(repo, ".verifylens", /json/.test(plan.report) ? "nudge-report.json" : "nudge-report.xml");
+  const cache = /* @__PURE__ */ new Map();
+  let runs = 0;
+  const marker = markerPath(repo);
+  const runOnce = (req, file, raw, site, files) => {
+    const key = `${file}:${site.start}:${site.to}|${files.join(",")}`;
+    const hit = cache.get(key);
+    if (hit) return recount(hit, req);
+    if (runs >= maxRuns) return null;
+    runs++;
+    const mutated = raw.slice(0, site.start) + site.to + raw.slice(site.end);
+    const { command, report: out } = fileCommand(plan, files, slash(relative2(repo, reportFile)));
+    const outPath = isAbsolute2(out) ? out : join3(repo, out);
+    mkdirSync2(dirname3(outPath), { recursive: true });
+    rmSync(outPath, { force: true });
+    writeFileSync(marker, JSON.stringify({ file, text: raw }), "utf8");
+    let timedOut = false;
+    try {
+      writeFileSync(join3(repo, file), mutated, "utf8");
+      if (o.runner) o.runner(command, outPath);
+      else {
+        const env = { ...process.env, CI: "true" };
+        delete env.NODE_TEST_CONTEXT;
+        const r = spawnSync(command, { cwd: repo, shell: true, stdio: "ignore", windowsHide: true, env, timeout: timeoutMs });
+        timedOut = !!r.error && /ETIMEDOUT/.test(String(r.error.code ?? r.error.message));
+      }
+    } finally {
+      writeFileSync(join3(repo, file), raw, "utf8");
+      rmSync(marker, { force: true });
+    }
+    const lineStart = raw.lastIndexOf("\n", site.start - 1) + 1;
+    const lineEnd = raw.indexOf("\n", site.start) < 0 ? raw.length : raw.indexOf("\n", site.start);
+    const clipLine = (x) => x.replace(/\r$/, "").trim().slice(0, 160);
+    const blank = {
+      file,
+      line: site.line,
+      col: site.start - lineStart + 1,
+      from: site.from,
+      to: site.to,
+      edge: site.rank <= 1,
+      failed: [],
+      ran: 0,
+      named: 0,
+      names: [],
+      before: clipLine(raw.slice(lineStart, lineEnd)),
+      after: clipLine(mutated.slice(lineStart, lineEnd + (site.to.length - (site.end - site.start)))),
+      ...site.rank === 6 ? { drop: true } : {}
+    };
+    let t = blank;
+    if (timedOut) t = { ...blank, error: "timeout" };
+    else if (!existsSync3(outPath)) t = { ...blank, error: "no-report" };
+    else {
+      let results = [];
+      try {
+        results = parseTestReport(readFileSync2(outPath, "utf8"));
+      } catch {
+        results = [];
+      }
+      const ran = results.filter((x) => wasPass(x.name));
+      const fileOf = {};
+      for (const x of ran) if (x.file) fileOf[x.name] = slash(isAbsolute2(x.file) ? relative2(repo, x.file) : x.file);
+      const failed = ran.filter((x) => x.status === "fail").map((x) => x.name);
+      const prFailed = failed.filter(isAdded);
+      t = results.length ? { ...blank, failed, ran: ran.length, names: ran.map((x) => x.name), fileOf, ...prFailed.length ? { prFailed } : {} } : { ...blank, error: "no-report" };
+    }
+    cache.set(key, t);
+    return recount(t, req);
+  };
+  const recount = (t, req) => ({ ...t, named: t.names.filter((n) => related(req, n, t.edge)).length });
+  for (const s of report.summaries) {
+    if (s.overall !== "\uBBF8\uD655\uC778" && s.overall !== "\uD655\uC778\uB428") continue;
+    if (s.req.unreadable) continue;
+    const rr = set.perReq[s.req.id];
+    const unit = rr?.evidence.unit;
+    if (!unit) continue;
+    rr.nudge = nudgeOne(s.req, rr, unit);
+  }
+  function sitesOf(u, req) {
+    const path = join3(repo, u.file);
+    if (!existsSync3(path)) return [];
+    const raw = readFileSync2(path, "utf8");
+    if (isGenerated(u.file, raw)) return [];
+    const changed = set.prScope ? lines2?.get(u.file) ?? /* @__PURE__ */ new Set() : null;
+    return findSites(u.file, raw, u, changed, req).map((site) => ({ unit: u, raw, site }));
+  }
+  function prCode(req) {
+    if (!set.prScope || !lines2) return [];
+    const names = codeNames(req.text);
+    if (!names.length) return [];
+    const out = set.units.filter((u) => u.kind === "function" && u.changed && lines2.has(u.file) && !TEST_CODE.test(u.file) && !isGenerated(u.file) && nameMatch(u.fn, names));
+    for (const [file, changed] of lines2) {
+      if (TEST_CODE.test(file) || !EXT.some((e) => file.endsWith(e)) || !existsSync3(join3(repo, file))) continue;
+      const raw = readFileSync2(join3(repo, file), "utf8");
+      if (isGenerated(file, raw)) continue;
+      for (const m of memberFns(file, raw)) {
+        if (!nameMatch(m.fn, names) || out.some((u) => u.file === file && u.startLine === m.startLine)) continue;
+        if ([...changed].some((l) => l >= m.startLine && l <= m.endLine)) out.push({ file, ...m });
+      }
+    }
+    return out.slice(0, 3);
+  }
+  function nudgeOne(req, rr, unit) {
+    const unknown = (why, tries2 = [], extra = {}) => ({ verdict: "unknown", tries: tries2, named: false, why, ...extra });
+    if (!existsSync3(join3(repo, unit.file))) return unknown("no-site");
+    if (git(repo, ["status", "--porcelain", "--", unit.file]).trim()) return unknown("dirty");
+    const generated = isGenerated(unit.file, readFileSync2(join3(repo, unit.file), "utf8"));
+    let cands = generated ? [] : sitesOf(unit, req);
+    let via = {};
+    if (!cands.length) {
+      for (const u of prCode(req)) {
+        if (git(repo, ["status", "--porcelain", "--", u.file]).trim()) continue;
+        const c = sitesOf(u, req);
+        if (c.length && !cands.length) via = { via: "pr-code", at: { file: u.file, fn: u.fn, line: u.startLine } };
+        cands = [...cands, ...c];
+      }
+      cands.sort((a, b) => a.site.rank - b.site.rank);
+    }
+    if (!cands.length) return unknown(generated ? "generated" : "no-site");
+    const edge = cands.filter((c) => c.site.rank <= 1);
+    const picked = (edge.length ? edge : cands).slice(0, MAX_TRIES);
+    const files = pickTestFiles(repo, req, rr, set, picked[0].unit, tracked, changedTests2);
+    if (!files.length) return unknown("no-tests", [], via);
+    const tries = [];
+    for (const c of picked) {
+      const t = runOnce(req, c.unit.file, c.raw, c.site, files);
+      if (!t) return tries.some((x) => x.failed.length) ? decide(tries) : unknown("limit", tries, via);
+      tries.push(t);
+      if (t.failed.length) break;
+    }
+    return decide(tries);
+    function decide(ts5) {
+      const killed = ts5.find((t) => t.failed.length);
+      if (killed) {
+        const rel = killed.failed.filter((n) => related(req, n, killed.edge));
+        const own = (set.addedTests ?? []).filter((a) => related(req, a.full, killed.edge) || related(req, a.title, killed.edge));
+        const isOwn = (n) => own.some((a) => sameTestName(n, a.full) || sameTestName(n, a.title));
+        const use = own.length ? rel.filter(isOwn) : rel;
+        const named = use.length > 0;
+        if (named && !rr.tests.length) {
+          rr.tests = use.map((n) => ({ name: n, status: "pass", message: "" }));
+          rr.testStatus = "\uD1B5\uACFC";
+        }
+        return { verdict: "guarded", tries: ts5, named, ...rel.length && !named ? { notOwn: true } : {}, ...via };
+      }
+      if (ts5.some((t) => t.error)) return unknown("error", ts5, via);
+      const coveredLinked = rr.tests.filter((t) => t.status === "pass").every((t) => ts5.every((x) => x.names.some((n) => sameTestName(n, t.name))));
+      if (!(ts5.every((t) => t.named > 0) && coveredLinked)) return unknown("no-tests", ts5, via);
+      const names = codeNames(req.text);
+      const body = (c) => c.raw.split("\n").slice(c.unit.startLine - 1, c.unit.endLine).join("\n");
+      if (names.length && !picked.some((c) => names.some((n) => body(c).includes(n)))) return unknown("off-unit", ts5, via);
+      const seen = ts5.every((t) => {
+        const own = t.names.filter((n) => related(req, n, t.edge));
+        const from = own.some((n) => !t.fileOf?.[n]) ? files : [...new Set(own.map((n) => t.fileOf[n]))];
+        return from.length > 0 && from.every((f) => reach(f, t.file));
+      });
+      if (!seen) return unknown("unseen", ts5, via);
+      return { verdict: "unguarded", tries: ts5, named: false, ...via };
+    }
+  }
+}
+function related(req, name, edge) {
+  if (reqWordsIn(req, name) >= (edge ? 1 : 2)) return true;
+  const words2 = new Set(name.split(/[^\w$]+/));
+  return codeNames(req.text, true).some((n) => n.length >= 4 && words2.has(n));
+}
+function nudgeLine(n, lang = getLang()) {
+  const ko = lang === "ko";
+  const dup = (t) => n.tries.filter((x) => x.file === t.file && x.line === t.line && x.from === t.from && x.to === t.to).length > 1;
+  const where3 = (t) => `${t.file}:${t.line}${dup(t) && t.col ? `:${t.col}` : ""}`;
+  const short3 = (x) => x.length > 60 ? `${x.slice(0, 57)}\u2026` : x;
+  const at = (t) => t.drop ? ko ? `${where3(t)} \uC758 \u300C${short3(t.from)}\u300D \uC9C0\uC6C0` : `${where3(t)} removed ${short3(t.from)}` : `${where3(t)} ${short3(t.from)} \u2192 ${short3(t.to)}`;
+  const via = n.via === "pr-code" && n.at ? ko ? ` (\uADFC\uAC70 \uC904 \uB300\uC2E0 PR \uC774 \uBC14\uAFBC ${n.at.fn})` : ` (instead of the evidence line, in ${n.at.fn}, which this PR changed)` : "";
+  if (n.verdict === "guarded") {
+    const t = n.tries.find((x) => x.failed.length);
+    const first = t.prFailed?.[0] ?? t.failed[0];
+    const tail = n.named ? "" : n.notOwn ? ko ? " (PR \uC774 \uC774 \uC694\uAD6C\uC0AC\uD56D\uC5D0 \uC4F4 \uAC80\uC0AC\uB294 \uADF8\uB300\uB85C \uD1B5\uACFC\uD574 \uD310\uC815\uC5D0\uB294 \uC4F0\uC9C0 \uC54A\uC74C)" : " (the tests this PR wrote for this requirement still pass, so the verdict does not use them)" : ko ? " (\uAC80\uC0AC \uC774\uB984\uC774 \uC694\uAD6C\uC0AC\uD56D\uACFC \uAC70\uC758 \uACB9\uCE58\uC9C0 \uC54A\uC544 \uD310\uC815\uC5D0\uB294 \uC4F0\uC9C0 \uC54A\uC74C)" : " (their names barely match the requirement, so the verdict does not use them)";
+    const did = t.drop ? ko ? `${where3(t)} \uC758 \u300C${short3(t.from)}\u300D \uB97C \uC9C0\uC6B0\uC790` : `removing ${short3(t.from)} at ${where3(t)} made` : ko ? `${at(t)} \uB85C \uBC14\uAFB8\uC790` : `${at(t)} made`;
+    return ko ? `\u2713 \uD55C \uCE78 \uD2C0\uB824 \uBD04${via}: ${did} \uAC80\uC0AC ${t.failed.length}\uAC1C\uAC00 \uC2E4\uD328 \u2014 \uC774 \uAC80\uC0AC\uAC00 \uC774 \uC904\uC744 \uC9C0\uD0B4: "${first}"${tail}` : `\u2713 Nudged one step${via}: ${did} ${t.failed.length} test(s) fail \u2014 they guard this line: "${first}"${tail}`;
+  }
+  if (n.verdict === "unguarded") {
+    const most = Math.max(...n.tries.map((t) => t.named));
+    return ko ? `\u26A0 \uD55C \uCE78 \uD2C0\uB824 \uBD04${via}: ${n.tries.map(at).join(" \xB7 ")} \u2014 \uC774 \uC694\uAD6C\uC0AC\uD56D\uC758 \uAC80\uC0AC ${most}\uAC1C\uAC00 \uBAA8\uB450 \uADF8\uB300\uB85C \uD1B5\uACFC (\uC774 \uC904\uC744 \uC9C0\uD0A4\uB294 \uAC80\uC0AC \uC5C6\uC74C)` : `\u26A0 Nudged one step${via}: ${n.tries.map(at).join(" \xB7 ")} \u2014 all ${most} test(s) for this requirement still pass (no test guards this line)`;
+  }
+  const why = WHY[n.why ?? "error"];
+  return ko ? `\xB7 \uD55C \uCE78 \uD2C0\uB824 \uBCF4\uC9C0 \uBABB\uD568: ${why.ko}` : `\xB7 Could not nudge: ${why.en}`;
+}
+function nudgeSummary(report, lang = getLang()) {
+  const ko = lang === "ko";
+  const rows = [];
+  const code = (x) => "`" + x.replace(/`/g, "'").replace(/\|/g, "\\|") + "`";
+  for (const s of report.summaries) {
+    for (const set of report.sets) {
+      const n = set.perReq[s.req.id]?.nudge;
+      if (!n) continue;
+      const t = n.tries.find((x) => x.failed.length) ?? n.tries[0];
+      const where3 = t ? `${code(`${t.file}:${t.line}`)}<br>${t.before ? `${code(t.before)} \u2192<br>${code(t.after ?? "")}` : `${code(t.from)} \u2192 ${code(t.to)}`}` : "\u2014";
+      const mark = n.verdict === "guarded" ? n.named ? "\u2713" : "\xB7" : n.verdict === "unguarded" ? "\u26A0\uFE0F" : "\xB7";
+      const line = nudgeLine(n, lang).replace(/^[✓⚠·] /, "").replace(/\|/g, "\\|");
+      rows.push(`| **${s.req.id}** | ${mark} | ${where3} | ${line} |`);
+    }
+  }
+  if (!rows.length) return "";
+  const head = ko ? "| \uC694\uAD6C\uC0AC\uD56D | | \uBC14\uAFBC \uC904 (\uC804 \u2192 \uB4A4) | \uACB0\uACFC |" : "| Requirement | | Changed line (before \u2192 after) | Result |";
+  const title = ko ? "### \uD55C \uCE78 \uD2C0\uB824 \uBCF4\uAE30" : "### Nudged one step";
+  const lead = ko ? "\uADFC\uAC70 \uC904\uC744 \uC77C\uBD80\uB7EC \uD55C \uCE78 \uD2C0\uB9AC\uAC8C \uBC14\uAFB8\uACE0 \uAC80\uC0AC\uB97C \uB2E4\uC2DC \uB3CC\uB838\uC2B5\uB2C8\uB2E4. \uAC80\uC0AC\uAC00 \uC2E4\uD328\uD558\uBA74 \uADF8 \uAC80\uC0AC\uAC00 \uC774 \uC904\uC744 \uC9C0\uD0B5\uB2C8\uB2E4. \uBC14\uAFBC \uD30C\uC77C\uC740 \uB418\uB3CC\uB838\uC2B5\uB2C8\uB2E4." : "Each evidence line was changed by one step on purpose and the tests were run again. A test that fails guards that line. Files were restored.";
+  return [title, "", lead, "", head, "|---|---|---|---|", ...rows, ""].join("\n");
+}
+var MAX_TRIES, MAX_FILES, TEST_CODE, kindOf, DROP, FLIP2, RELATIONAL, NOT_NAME, EXT, slash, WHY;
+var init_nudge = __esm({
+  "src/nudge.ts"() {
+    init_git();
+    init_tests();
+    init_engine();
+    init_weaktests();
+    init_i18n();
+    MAX_TRIES = 3;
+    MAX_FILES = 5;
+    TEST_CODE = /(\.test\.|\.spec\.|__tests__\/|(^|\/)tests?\/).*\.[cm]?[jt]sx?$|\.(test|spec)\.[cm]?[jt]sx?$/;
+    kindOf = (file) => /\.tsx$/.test(file) ? ts4.ScriptKind.TSX : /\.jsx$/.test(file) ? ts4.ScriptKind.JSX : /\.[cm]?ts$/.test(file) ? ts4.ScriptKind.TS : ts4.ScriptKind.JS;
+    DROP = "void 0";
+    FLIP2 = { ">": ">=", ">=": ">", "<": "<=", "<=": "<", "===": "!==", "!==": "===", "==": "!=", "!=": "==" };
+    RELATIONAL = /* @__PURE__ */ new Set([">", ">=", "<", "<="]);
+    NOT_NAME = /* @__PURE__ */ new Set(["indexOf", "length", "toString", "map", "forEach", "push", "slice", "includes", "charCodeAt", "filter", "reduce", "split", "join", "then", "catch", "constructor", "prototype", "Object", "Array", "String", "Number", "Boolean", "Promise", "Date", "JSON", "Math", "Symbol", "iterator", "console", "undefined", "null", "true", "false", "this", "value", "js", "ts", "mjs", "cjs", "json", "md", "jsx", "tsx"]);
+    EXT = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+    slash = (p) => p.replace(/\\/g, "/");
+    WHY = {
+      "no-site": { ko: "\uBC14\uAFD4 \uBCFC \uC904\uC774 \uC774\uBC88 \uBCC0\uACBD \uC548\uC5D0 \uC5C6\uC74C", en: "no line in this change to nudge" },
+      "no-tests": { ko: "\uC774 \uC694\uAD6C\uC0AC\uD56D\uC758 \uAC80\uC0AC\uB97C \uCC3E\uC9C0 \uBABB\uD568", en: "no test for this requirement was found" },
+      dirty: { ko: "\uADF8 \uD30C\uC77C\uC5D0 \uCEE4\uBC0B \uC804 \uBCC0\uACBD\uC774 \uC788\uC74C", en: "that file has uncommitted changes" },
+      error: { ko: "\uBC14\uAFBC \uCF54\uB4DC\uB85C \uAC80\uC0AC \uACB0\uACFC\uB97C \uC5BB\uC9C0 \uBABB\uD568", en: "no test results for the changed code" },
+      limit: { ko: "\uC774\uBC88 \uC2E4\uD589\uC758 \uD69F\uC218 \uD55C\uB3C4\uB97C \uB118\uC74C", en: "over this run\u2019s limit" },
+      generated: { ko: "\uADFC\uAC70 \uC904\uC774 \uBE4C\uB4DC\uB41C \uD30C\uC77C(dist \xB7 \uC555\uCD95 \uD30C\uC77C)\uC5D0 \uC788\uC74C", en: "the evidence is in a built file (dist or minified)" },
+      unseen: { ko: "\uC774 \uC694\uAD6C\uC0AC\uD56D\uC758 \uAC80\uC0AC\uAC00 \uADF8 \uD30C\uC77C\uC744 \uC77D\uC9C0 \uC54A\uC74C (\uBE4C\uB4DC\uB41C \uD30C\uC77C\uC744 \uC77D\uB294 \uB4EF) \u2014 \uBC14\uAFD4\uB3C4 \uAC80\uC0AC\uAC00 \uBABB \uBD04", en: "this requirement\u2019s tests don\u2019t load that file (they may read a build), so a change there is invisible to them" },
+      "off-unit": { ko: "\uBC14\uAFBC \uC904\uC774 \uC694\uAD6C\uC0AC\uD56D\uC774 \uC774\uB984\uC744 \uB304 \uCF54\uB4DC\uAC00 \uC544\uB2D8 \u2014 \u300C\uC9C0\uD0A4\uB294 \uAC80\uC0AC \uC5C6\uC74C\u300D\uC774\uB77C \uB9D0\uD558\uC9C0 \uC54A\uC74C", en: "the changed line is not the code the requirement names, so this does not claim the line is unguarded" }
+    };
+  }
+});
+
 // src/testpoints.ts
 function withUnit2(n, c, lang) {
   const u = c.unitText.trim();
@@ -4084,6 +4584,7 @@ function undecidedReasons(report, s) {
   if (report.sets.some((x) => x.perReq[s.req.id].ownTests)) out.add("own-test");
   if (report.sets.some((x) => x.perReq[s.req.id].outsideChange)) out.add("outside-change");
   if (report.sets.some((x) => x.perReq[s.req.id].cantFail)) out.add("weak-test");
+  if (report.sets.some((x) => x.perReq[s.req.id].nudge?.verdict === "unguarded")) out.add("unguarded");
   const untested = report.sets.some((x) => x.perReq[s.req.id].testStatus === "\uBBF8\uC2E4\uD589");
   const notRun = untested && report.sets.every((x) => x.perReq[s.req.id].testStatus !== "\uBBF8\uC2E4\uD589" || x.perReq[s.req.id].tests.length > 0);
   const noResults = report.sets.every((x) => x.tests.length === 0);
@@ -5181,8 +5682,8 @@ __export(output_exports, {
   renderHtml: () => renderHtml,
   writeOutputs: () => writeOutputs
 });
-import { readFileSync as readFileSync2, writeFileSync } from "node:fs";
-import { join as join3 } from "node:path";
+import { readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join4 } from "node:path";
 function headline(report, s) {
   const id = s.req.id;
   const sets = report.sets;
@@ -5304,12 +5805,12 @@ function timeline(report, id) {
   const resRows = rows.map((r) => {
     const at = r.b.attempts;
     const good = at === req;
-    const ts4 = r.set.perReq[id].testStatus;
+    const ts5 = r.set.perReq[id].testStatus;
     let cells = "";
     for (let n = 1; n <= N; n++) {
       const locked = n >= at;
       const miss = !good && n === req && at > req;
-      const mark = n === chk ? `<i class="tk ${ts4 === "\uD1B5\uACFC" ? "ok" : ts4 === "\uC2E4\uD328" ? "no" : "na"}">${ts4 === "\uD1B5\uACFC" ? "\u2713" : ts4 === "\uC2E4\uD328" ? "\u2717" : "?"}</i>` : "";
+      const mark = n === chk ? `<i class="tk ${ts5 === "\uD1B5\uACFC" ? "ok" : ts5 === "\uC2E4\uD328" ? "no" : "na"}">${ts5 === "\uD1B5\uACFC" ? "\u2713" : ts5 === "\uC2E4\uD328" ? "\u2717" : "?"}</i>` : "";
       cells += `<span class="tc${locked ? ` lk ${good ? "good" : "off"}` : ""}${miss ? " miss" : ""}">${miss ? "\xD7" : locked ? lock : n}${mark}</span>`;
     }
     return `<div class="tr"><div class="tl"><b>${idDot(r.set.key)}${r.set.label}</b><small>${esc(r.set.perReq[id].evidence.unit?.cond?.expr ?? "")}</small></div><div class="tcs">${cells}</div></div>`;
@@ -5475,13 +5976,13 @@ function writeOutputs(report, out, prFile, concept = false) {
   const md = renderSummaryMd(report);
   const files = [];
   const put = (name, text) => {
-    writeFileSync(join3(out, name), text, "utf8");
-    files.push(join3(out, name));
+    writeFileSync2(join4(out, name), text, "utf8");
+    files.push(join4(out, name));
   };
   put("report.html", renderHtml(report, md));
   put("summary.md", md);
   if (concept) put("concept.html", renderConcept(report));
-  if (prFile) put("requirements.draft.md", extractFromPrBody(readFileSync2(prFile, "utf8")));
+  if (prFile) put("requirements.draft.md", extractFromPrBody(readFileSync3(prFile, "utf8")));
   return files;
 }
 var cls2, pill, evCls, tsCls, idDot, CSS2, SCRIPT2;
@@ -5655,8 +6156,8 @@ else{
 });
 
 // vscode/src/model.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3, statSync } from "node:fs";
-import { join as join4 } from "node:path";
+import { existsSync as existsSync4, readFileSync as readFileSync4, statSync } from "node:fs";
+import { join as join5 } from "node:path";
 import { execFileSync as execFileSync3 } from "node:child_process";
 function changedTests(report, reqId) {
   return report.sets.flatMap((set) => (set.perReq[reqId]?.edits ?? []).filter(suspicious).map((e) => ({ set, e })));
@@ -5796,22 +6297,22 @@ function detectTestPlan(repo, override = "", reportSetting = "", node = "node") 
   const rel = (def) => reportSetting.trim() || def;
   if (override.trim()) {
     const r = rel(".verifylens/test-report.xml");
-    return { framework: L("\uC9C1\uC811 \uC9C0\uC815", "custom command"), command: override.trim().split("${report}").join(r), report: join4(repo, r) };
+    return { framework: L("\uC9C1\uC811 \uC9C0\uC815", "custom command"), command: override.trim().split("${report}").join(r), report: join5(repo, r) };
   }
   let pkg = {};
   try {
-    pkg = JSON.parse(readFileSync3(join4(repo, "package.json"), "utf8"));
+    pkg = JSON.parse(readFileSync4(join5(repo, "package.json"), "utf8"));
   } catch {
   }
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
   const script = pkg.scripts?.test ?? "";
   if (deps.vitest || /\bvitest\b/.test(script)) {
     const r = rel(".verifylens/test-report.xml");
-    return { framework: "Vitest", command: `npx vitest run --reporter=junit --outputFile=${r}`, report: join4(repo, r) };
+    return { framework: "Vitest", command: `npx vitest run --reporter=junit --outputFile=${r}`, report: join5(repo, r) };
   }
   if (deps.jest || /\bjest\b/.test(script)) {
     const r = rel(".verifylens/test-report.json");
-    return { framework: "Jest", command: `npx jest --json --outputFile=${r}`, report: join4(repo, r) };
+    return { framework: "Jest", command: `npx jest --json --outputFile=${r}`, report: join5(repo, r) };
   }
   let hasTests = /\bnode(\.exe)?\b.*\s--test\b/.test(script);
   if (!hasTests && !deps.mocha && !deps.ava && !deps.jasmine) {
@@ -5824,7 +6325,7 @@ function detectTestPlan(repo, override = "", reportSetting = "", node = "node") 
   if (hasTests) {
     const r = rel(".verifylens/test-report.xml");
     const exe = /\s/.test(node) ? `"${node}"` : node;
-    return { framework: "node:test", command: `${exe} --test --test-reporter=junit --test-reporter-destination=${r}`, report: join4(repo, r) };
+    return { framework: "node:test", command: `${exe} --test --test-reporter=junit --test-reporter-destination=${r}`, report: join5(repo, r) };
   }
   return null;
 }
@@ -6114,9 +6615,9 @@ __export(ci_exports, {
   parseFailOn: () => parseFailOn,
   runCi: () => runCi
 });
-import { appendFileSync, existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, rmSync, statSync as statSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname3, join as join5, relative as relative2, resolve as resolve2 } from "node:path";
-import { execFileSync as execFileSync4, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, rmSync as rmSync2, statSync as statSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname4, join as join6, relative as relative3, resolve as resolve2 } from "node:path";
+import { execFileSync as execFileSync4, spawnSync as spawnSync2 } from "node:child_process";
 function parseFailOn(value) {
   const words2 = (value ?? "different,failed").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   const unknown = words2.filter((w) => !FAIL_WORDS[w]);
@@ -6229,7 +6730,7 @@ function failedStatePath(repo) {
 }
 function readFailedState(file) {
   try {
-    const v = JSON.parse(readFileSync4(file, "utf8"));
+    const v = JSON.parse(readFileSync5(file, "utf8"));
     const tests = v && typeof v === "object" ? v.tests : void 0;
     return Array.isArray(tests) ? tests.filter((t) => typeof t === "string") : [];
   } catch {
@@ -6251,8 +6752,8 @@ function checkRerun(stateFile, fresh, staleFailed) {
   }
   const keep = [.../* @__PURE__ */ new Set([...failingNow, ...notRun])];
   try {
-    if (keep.length) writeFileSync2(stateFile, JSON.stringify({ tests: keep, at: (/* @__PURE__ */ new Date()).toISOString() }, null, 2) + "\n");
-    else rmSync(stateFile, { force: true });
+    if (keep.length) writeFileSync3(stateFile, JSON.stringify({ tests: keep, at: (/* @__PURE__ */ new Date()).toISOString() }, null, 2) + "\n");
+    else rmSync2(stateFile, { force: true });
   } catch {
   }
   return { notRun, passedNow };
@@ -6291,31 +6792,31 @@ function check(opts, hook, input, io) {
     return checkPr(opts, dir, failOn, io);
   }
   if (opts["weak-only"] === "true") return checkWeak(opts, hook, input, io, dir);
-  if (!existsSync4(reqFile)) {
+  if (!existsSync5(reqFile)) {
     if (hook || opts.requirements === void 0) {
       say(L(`\uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C\uC774 \uC5C6\uC5B4 \uC57D\uD55C \uAC80\uC0AC\uB9CC \uBD05\uB2C8\uB2E4: ${reqFile}`, `No requirements file, so only weak tests are checked: ${reqFile}`));
       return checkWeak(opts, hook, input, io, dir);
     }
     throw new UsageError(L(`\uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C\uC774 \uC5C6\uC2B5\uB2C8\uB2E4: ${reqFile}`, `The requirements file does not exist: ${reqFile}`));
   }
-  const reqs = parseRequirements(readFileSync4(reqFile, "utf8"));
+  const reqs = parseRequirements(readFileSync5(reqFile, "utf8"));
   if (!reqs.length) throw new UsageError(L("\uC694\uAD6C\uC0AC\uD56D\uC744 \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \u300C- R1: \uBB38\uC7A5\u300D \uD615\uC2DD\uC778\uC9C0 \uD655\uC778\uD558\uC138\uC694.", 'No requirements could be read. Each line must look like "- R1: sentence".'));
   const repo = topLevel3(dir);
   if (hook && !uncommittedFiles(repo).some((f) => CODE_EXT3.test(f))) return pass();
   const base2 = pickBase(repo, opts.base, worktree);
   const head = opts.head ?? "HEAD";
   let junit = opts.junit ? resolve2(dir, opts.junit) : void 0;
-  if (junit && !existsSync4(junit)) {
+  if (junit && !existsSync5(junit)) {
     say(L(`\uD14C\uC2A4\uD2B8 \uACB0\uACFC \uD30C\uC77C\uC774 \uC5C6\uC5B4 \uAC80\uC0AC \uC5C6\uC774 \uD310\uB2E8\uD569\uB2C8\uB2E4: ${junit}`, `The test report was not found, so tests are not used: ${junit}`));
     junit = void 0;
   }
   let staleFailed = [];
   if (junit && worktree) {
-    const newest = Math.max(0, ...worktreeChangedFiles(repo, mergeBase(repo, base2)).filter((f) => CODE_EXT3.test(f)).map((f) => mtime(join5(repo, f))));
+    const newest = Math.max(0, ...worktreeChangedFiles(repo, mergeBase(repo, base2)).filter((f) => CODE_EXT3.test(f)).map((f) => mtime(join6(repo, f))));
     if (mtime(junit) + 1500 < newest) {
       say(L(`\uD14C\uC2A4\uD2B8 \uACB0\uACFC\uAC00 \uCF54\uB4DC\uBCF4\uB2E4 \uC624\uB798\uB3FC \uC4F0\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4: ${junit} (\uD14C\uC2A4\uD2B8\uB97C \uB2E4\uC2DC \uB3CC\uB9AC\uC138\uC694)`, `The test report is older than the code, so it is not used: ${junit} (run the tests again)`));
       try {
-        staleFailed = parseTestReport(readFileSync4(junit, "utf8")).filter((t) => t.status === "fail").map((t) => t.name);
+        staleFailed = parseTestReport(readFileSync5(junit, "utf8")).filter((t) => t.status === "fail").map((t) => t.name);
       } catch {
         staleFailed = [];
       }
@@ -6325,7 +6826,7 @@ function check(opts, hook, input, io) {
   const set = analyzeResult({ key: "A", repo, base: base2, ref: worktree ? "HEAD" : head, junit, worktree });
   const report = evaluate([set], reqs, repo, base2);
   const rerun = worktree && opts.junit ? checkRerun(failedStatePath(repo), junit ? set.tests : null, staleFailed) : { notRun: [], passedNow: [] };
-  return finish2({ opts, hook, input, io, say, pass, dir, repo, base: base2, head, worktree, failOn, set, report, rerun, reqPath: slash(relative2(dir, reqFile)) });
+  return finish2({ opts, hook, input, io, say, pass, dir, repo, base: base2, head, worktree, failOn, set, report, rerun, reqPath: slash2(relative3(dir, reqFile)) });
 }
 function checkWeak(opts, hook, input, io, dir) {
   const say = hook ? io.err : io.out;
@@ -6353,7 +6854,7 @@ function checkWeak(opts, hook, input, io, dir) {
     const workspace = process.env.GITHUB_WORKSPACE ? resolve2(process.env.GITHUB_WORKSPACE) : repo;
     if (github) {
       for (const w of weak) {
-        const at = w.kind === "removed" ? "" : `file=${escProp(slash(relative2(workspace, join5(repo, w.file))))},line=${w.line},`;
+        const at = w.kind === "removed" ? "" : `file=${escProp(slash2(relative3(workspace, join6(repo, w.file))))},line=${w.line},`;
         io.out(`::${CANT_FAIL.has(w.kind) ? "error" : "warning"} ${at}title=${escProp(`VerifyLens \xB7 ${L("\uC57D\uD55C \uAC80\uC0AC", "weak test")}`)}::${escData(weakLine(w, getLang()))}`);
       }
     }
@@ -6405,9 +6906,9 @@ function checkPr(opts, dir, failOn, io) {
   let reqPath;
   if (opts.requirements) {
     const file = resolve2(dir, opts.requirements);
-    if (!existsSync4(file)) throw new UsageError(L(`\uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C\uC774 \uC5C6\uC2B5\uB2C8\uB2E4: ${file}`, `The requirements file does not exist: ${file}`));
-    reqs = parseRequirements(readFileSync4(file, "utf8"));
-    reqPath = slash(relative2(dir, file));
+    if (!existsSync5(file)) throw new UsageError(L(`\uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C\uC774 \uC5C6\uC2B5\uB2C8\uB2E4: ${file}`, `The requirements file does not exist: ${file}`));
+    reqs = parseRequirements(readFileSync5(file, "utf8"));
+    reqPath = slash2(relative3(dir, file));
   } else {
     const found = requirementsFrom(sources);
     reqs = parseRequirements(found.requirements.map((r, i) => `- R${i + 1}: ${r}`).join("\n"));
@@ -6434,25 +6935,34 @@ function checkPr(opts, dir, failOn, io) {
   if (!refExists(repo, head)) throw new UsageError(L(`PR \uC758 \uB9C8\uC9C0\uB9C9 \uCEE4\uBC0B\uC774 \uC774 PC \uC5D0 \uC5C6\uC2B5\uB2C8\uB2E4. \uBA3C\uC800 gh pr checkout ${meta.number} \uC744 \uD574 \uC8FC\uC138\uC694.`, `The pull request\u2019s latest commit is not on this machine. Run gh pr checkout ${meta.number} first.`));
   const onHead = git(repo, ["rev-parse", "HEAD"]).trim() === head;
   let junit = opts.junit ? resolve2(dir, opts.junit) : void 0;
+  const nudge = opts.nudge === "true";
+  if (nudge && opts["run-tests"] !== "true") throw new UsageError(L("--nudge \uB294 \uD14C\uC2A4\uD2B8\uB97C \uB3CC\uB824\uC57C \uD574\uC11C --run-tests \uC640 \uD568\uAED8 \uC501\uB2C8\uB2E4.", "--nudge runs your tests, so use it with --run-tests."));
+  let plan = null;
   if (opts["run-tests"] === "true") {
     if (!onHead) throw new UsageError(L(`--run-tests \uB294 \uAEBC\uB0B4 \uB454 \uCF54\uB4DC\uC5D0\uC11C \uD14C\uC2A4\uD2B8\uB97C \uB3CC\uB9BD\uB2C8\uB2E4. \uBA3C\uC800 gh pr checkout ${meta.number} \uC744 \uD574 \uC8FC\uC138\uC694.`, `--run-tests runs your tests on the checked-out code. Run gh pr checkout ${meta.number} first.`));
-    const plan = detectTestPlan(repo, opts["test-command"] ?? "");
+    plan = detectTestPlan(repo, opts["test-command"] ?? "");
     if (!plan) throw new UsageError(L("\uD14C\uC2A4\uD2B8\uB97C \uB3CC\uB9AC\uB294 \uBC29\uBC95\uC744 \uC54C\uC544\uB0B4\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4 (Vitest \xB7 Jest \xB7 node:test \uB97C \uCC3E\uC2B5\uB2C8\uB2E4). --test-command \uB85C \uC815\uD574 \uC8FC\uC138\uC694. ${report} \uB294 \uACB0\uACFC \uD30C\uC77C \uACBD\uB85C\uB85C \uBC14\uB01D\uB2C8\uB2E4.", "Could not tell how to run your tests (it looks for Vitest, Jest and node:test). Set one with --test-command; ${report} is replaced with the report path."));
     say(L(`\uD14C\uC2A4\uD2B8\uB97C \uB3CC\uB9BD\uB2C8\uB2E4 (${plan.framework}): ${plan.command}`, `Running your tests (${plan.framework}): ${plan.command}`));
-    mkdirSync2(dirname3(plan.report), { recursive: true });
-    rmSync(plan.report, { force: true });
+    mkdirSync3(dirname4(plan.report), { recursive: true });
+    rmSync2(plan.report, { force: true });
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
-    spawnSync(plan.command, { cwd: repo, shell: true, stdio: ["ignore", 2, 2], windowsHide: true, env });
+    spawnSync2(plan.command, { cwd: repo, shell: true, stdio: ["ignore", 2, 2], windowsHide: true, env });
     junit = plan.report;
   } else if (junit && !onHead) say(L(`\uC9C0\uAE08 \uAEBC\uB0B4 \uB454 \uCF54\uB4DC\uAC00 PR \uC758 \uB9C8\uC9C0\uB9C9 \uCEE4\uBC0B\uC774 \uC544\uB2D9\uB2C8\uB2E4. \uD14C\uC2A4\uD2B8 \uACB0\uACFC\uAC00 PR \uC758 \uCF54\uB4DC\uC640 \uB2E4\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4.`, "The checked-out code is not the pull request\u2019s latest commit, so the test report may not match its code."));
-  if (junit && !existsSync4(junit)) {
+  if (junit && !existsSync5(junit)) {
     say(L(`\uD14C\uC2A4\uD2B8 \uACB0\uACFC \uD30C\uC77C\uC774 \uC5C6\uC5B4 \uAC80\uC0AC \uC5C6\uC774 \uD310\uB2E8\uD569\uB2C8\uB2E4: ${junit}`, `The test report was not found, so tests are not used: ${junit}`));
     junit = void 0;
   }
   if (!junit) say(L("\uD14C\uC2A4\uD2B8 \uACB0\uACFC \uC5C6\uC774 \uD310\uB2E8\uD569\uB2C8\uB2E4. --run-tests \uB97C \uBD99\uC774\uBA74 \uC774 PC \uC5D0\uC11C \uD14C\uC2A4\uD2B8\uB97C \uB3CC\uB824 \uACB0\uACFC\uB97C \uC501\uB2C8\uB2E4.", "Judging without test results. Add --run-tests to run your tests on this machine and use the results."));
   const set = analyzeResult({ key: "A", repo, base: base2, ref: head, junit, prScope: true });
   const report = evaluate([set], reqs, repo, base2);
+  if (nudge && plan && junit) {
+    const maxRuns = Number(opts["nudge-max"] ?? "") || 12;
+    say(L(`\uD55C \uCE78 \uD2C0\uB824 \uBD05\uB2C8\uB2E4: \uC694\uAD6C\uC0AC\uD56D\uC758 \uADFC\uAC70 \uC904\uC744 \uC77C\uBD80\uB7EC \uD55C \uCE78 \uD2C0\uB9AC\uAC8C \uBC14\uAFB8\uACE0 \uAD00\uB828 \uAC80\uC0AC\uB97C \uB2E4\uC2DC \uB3CC\uB9BD\uB2C8\uB2E4 (\uB9CE\uC544\uC57C ${maxRuns}\uBC88, \uBC14\uAFBC \uD30C\uC77C\uC740 \uB05D\uB098\uBA74 \uB418\uB3CC\uB9BC).`, `Nudging: each requirement\u2019s evidence line is changed by one step and its tests are run again (at most ${maxRuns} runs; files are restored afterwards).`));
+    runNudges({ repo, base: base2, head, report, set, plan, maxRuns, say });
+    resummarize(report);
+  }
   return finish2({ opts, hook: void 0, input: {}, io, say, pass: () => 0, dir, repo, base: base2, head: `PR #${meta.number}`, worktree: false, failOn, set, report, rerun: { notRun: [], passedNow: [] }, reqPath });
 }
 function finish2(f) {
@@ -6473,18 +6983,20 @@ function finish2(f) {
     const reasons = undecidedReasons(report, s).map((k) => undecidedLabel(k));
     say(`${s.req.id} \xB7 ${wOverall(s.overall)}${reasons.length ? ` (${reasons.join(", ")})` : ""} \u2014 ${s.req.text}${why(s) ? `
     ${why(s)}` : ""}`);
+    const nudged = set.perReq[s.req.id]?.nudge;
+    if (nudged) say(`    ${nudgeLine(nudged, getLang())}`);
     const changed = changedTests(report, s.req.id);
     for (const { e } of changed) say(`    \u26A0 ${changedTestLine(e)}`);
     if (github) {
       for (const { e } of changed) {
-        const at = e.kind === "removed" ? "" : `file=${escProp(slash(relative2(workspace, join5(repo, e.file))))},line=${e.line},`;
+        const at = e.kind === "removed" ? "" : `file=${escProp(slash2(relative3(workspace, join6(repo, e.file))))},line=${e.line},`;
         io.out(`::warning ${at}title=${escProp(`VerifyLens ${s.req.id} \xB7 ${L("\uAC80\uC0AC \uBC14\uB01C", "test changed")}`)}::${escData(`${s.req.text} \u2014 ${changedTestLine(e)}`)}`);
       }
     }
     if (!github || s.overall === "\uD655\uC778\uB428") continue;
     const level = s.overall === "\uBBF8\uD655\uC778" ? "warning" : "error";
     const lens = lenses.find((l) => l.reqId === s.req.id);
-    const where3 = lens ? `file=${escProp(slash(relative2(workspace, join5(repo, lens.file))))},line=${lens.line},` : "";
+    const where3 = lens ? `file=${escProp(slash2(relative3(workspace, join6(repo, lens.file))))},line=${lens.line},` : "";
     const title = `VerifyLens ${s.req.id} \xB7 ${wOverall(s.overall)}`;
     const chain = level === "error" ? chainText(chainSteps(report, s.req.id)) : "";
     const message2 = [s.req.text, why(s), reasons.join(", "), chain].filter(Boolean).join(" \u2014 ");
@@ -6499,7 +7011,7 @@ ${L(`\uC774\uBC88 \uBCC0\uACBD\uC758 \uC57D\uD55C \uAC80\uC0AC ${weak.length}\uA
     if (weak.length > 20) say(`  \u2026 ${weak.length - 20}`);
     if (github) {
       for (const w of weak) {
-        const at = w.kind === "removed" ? "" : `file=${escProp(slash(relative2(workspace, join5(repo, w.file))))},line=${w.line},`;
+        const at = w.kind === "removed" ? "" : `file=${escProp(slash2(relative3(workspace, join6(repo, w.file))))},line=${w.line},`;
         io.out(`::warning ${at}title=${escProp(`VerifyLens \xB7 ${L("\uC57D\uD55C \uAC80\uC0AC", "weak test")}`)}::${escData(weakLine(w, getLang()))}`);
       }
     }
@@ -6515,7 +7027,9 @@ ${L(`\uC774\uBC88 \uBCC0\uACBD\uC758 \uC57D\uD55C \uAC80\uC0AC ${weak.length}\uA
 ${fixGuide.replace(/```/g, "'''")}
 \`\`\`
 ` : "";
-    appendFileSync(summaryFile, prSummary({ kind: "repo", repo, report, notes: [] }) + "\n" + guide);
+    const nudged = nudgeSummary(report, getLang());
+    appendFileSync(summaryFile, prSummary({ kind: "repo", repo, report, notes: [] }) + "\n" + (nudged ? `${nudged}
+` : "") + guide);
   }
   const names = [...failOn].map((o) => wOverall(o)).join(L(" \xB7 ", " or "));
   if (!hook) {
@@ -6554,10 +7068,11 @@ ${message}` }));
   io.out(JSON.stringify(hook === "claude" ? { decision: "block", reason: message } : { followup_message: message }));
   return 0;
 }
-var FAIL_WORDS, CODE_EXT3, escData, escProp, UsageError, consoleIO, str, mtime, slash, quoteList, AGENT_WEAK;
+var FAIL_WORDS, CODE_EXT3, escData, escProp, UsageError, consoleIO, str, mtime, slash2, quoteList, AGENT_WEAK;
 var init_ci = __esm({
   "src/ci.ts"() {
     init_engine();
+    init_nudge();
     init_git();
     init_requirements();
     init_tests();
@@ -6583,7 +7098,7 @@ var init_ci = __esm({
         return 0;
       }
     };
-    slash = (p) => p.split("\\").join("/");
+    slash2 = (p) => p.split("\\").join("/");
     quoteList = (names) => names.map((n) => `"${n}"`).join(", ");
     AGENT_WEAK = (w) => CANT_FAIL.has(w.kind) || w.kind === "catch-only" || w.kind === "loosened" || w.kind === "flipped" || w.kind === "skipped";
   }
@@ -6594,7 +7109,7 @@ init_engine();
 init_requirements();
 init_demo();
 init_i18n();
-import { mkdirSync as mkdirSync3, readFileSync as readFileSync5 } from "node:fs";
+import { mkdirSync as mkdirSync4, readFileSync as readFileSync6 } from "node:fs";
 import { resolve as resolve3 } from "node:path";
 import { spawn } from "node:child_process";
 function openInBrowser(file) {
@@ -6642,12 +7157,15 @@ var HELP_EN = `VerifyLens \u2014 your code never leaves this machine (only ci --
       new files included, with the base; --head checks a commit instead. Exits with 1 when a test checks
       no result. ci also does this when there is no requirements file, and so does the agent hook.
 
-  node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements file]
+  node src/cli.ts ci --pr 123 [--run-tests [--nudge]] [--junit report.xml] [--requirements file]
       Checks one pull request, private ones too. The requirements come from the PR text and the issues it
       closes, read with your own gh (only the text). The code is read from this machine's git, so check out
       the PR first (gh pr checkout 123). --run-tests runs your tests here (Vitest, Jest, node:test, or
       --test-command "\u2026") and uses the results. Weak tests in the PR (no check, a fixed value, an unawaited
       check, a loosened or skipped test) are listed too.
+      --nudge changes each requirement's evidence line by one step (5 \u2192 6, > \u2192 >=) and runs its tests
+      again: a test that now fails guards that line; if they all still pass, no test does. The file is
+      restored after each run (at most 12 runs; --nudge-max to change).
 
   node src/cli.ts check   (engine check: prints the sample result as text)
 `;
@@ -6678,11 +7196,14 @@ var HELP = `VerifyLens \u2014 \uCF54\uB4DC\uB294 \uC774 PC \uBC16\uC73C\uB85C \u
       \uC791\uC5C5 \uD3F4\uB354(\uCEE4\uBC0B \uC804 \xB7 \uC0C8 \uD30C\uC77C \uD3EC\uD568)\uB97C \uAE30\uC900\uACFC \uBE44\uAD50\uD558\uACE0, --head \uB97C \uC8FC\uBA74 \uADF8 \uCEE4\uBC0B\uC744 \uBD05\uB2C8\uB2E4. \uACB0\uACFC\uB97C \uD655\uC778\uD558\uC9C0 \uC54A\uB294 \uAC80\uC0AC\uAC00
       \uC788\uC73C\uBA74 \uC885\uB8CC \uCF54\uB4DC 1. \uC694\uAD6C\uC0AC\uD56D \uD30C\uC77C\uC774 \uC5C6\uC744 \uB54C\uC758 ci \uC640 \uC5D0\uC774\uC804\uD2B8 \uD6C5\uB3C4 \uC774\uAC83\uC744 \uD569\uB2C8\uB2E4.
 
-  node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements \uD30C\uC77C]
+  node src/cli.ts ci --pr 123 [--run-tests [--nudge]] [--junit report.xml] [--requirements \uD30C\uC77C]
       PR \uD558\uB098\uB97C \uD655\uC778\uD569\uB2C8\uB2E4(\uBE44\uACF5\uAC1C \uC800\uC7A5\uC18C\uB3C4). \uC694\uAD6C\uC0AC\uD56D\uC740 PR \uAE00\uACFC \uADF8 PR \uC774 \uB2EB\uB294 \uC774\uC288\uC5D0\uC11C \uBF51\uACE0, \uAE00\uB9CC \uB0B4 gh \uB85C \uC77D\uC2B5\uB2C8\uB2E4.
       \uCF54\uB4DC\uB294 \uC774 PC \uC758 git \uC5D0\uC11C \uC77D\uC73C\uBBC0\uB85C \uBA3C\uC800 PR \uC744 \uAEBC\uB0B4 \uB450\uC138\uC694(gh pr checkout 123). --run-tests \uB294 \uC5EC\uAE30\uC11C \uD14C\uC2A4\uD2B8\uB97C
       \uB3CC\uB824(Vitest \xB7 Jest \xB7 node:test, \uB610\uB294 --test-command "\u2026") \uACB0\uACFC\uB97C \uC501\uB2C8\uB2E4. PR \uC758 \uC57D\uD55C \uAC80\uC0AC(\uD655\uC778 \uC904 \uC5C6\uC74C \xB7 \uACE0\uC815 \uAC12 \xB7
       \uAE30\uB2E4\uB9AC\uC9C0 \uC54A\uB294 \uD655\uC778 \xB7 \uB290\uC2A8\uD558\uAC8C \uBC14\uAFBC \uAC80\uC0AC \xB7 \uAC74\uB108\uB6F4 \uAC80\uC0AC)\uB3C4 \uD568\uAED8 \uBCF4\uC5EC \uC90D\uB2C8\uB2E4.
+      --nudge \uB294 \uC694\uAD6C\uC0AC\uD56D\uC758 \uADFC\uAC70 \uC904\uC744 \uD55C \uCE78 \uD2C0\uB9AC\uAC8C \uBC14\uAFB8\uACE0(5 \u2192 6, > \u2192 >=) \uADF8 \uAC80\uC0AC\uB97C \uB2E4\uC2DC \uB3CC\uB9BD\uB2C8\uB2E4. \uC2E4\uD328\uD558\uB294 \uAC80\uC0AC\uAC00
+      \uC788\uC73C\uBA74 \uADF8 \uAC80\uC0AC\uAC00 \uC774 \uC904\uC744 \uC9C0\uD0A4\uACE0, \uBAA8\uB450 \uADF8\uB300\uB85C \uD1B5\uACFC\uD558\uBA74 \uC9C0\uD0A4\uB294 \uAC80\uC0AC\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uD30C\uC77C\uC740 \uB3CC\uB9B4 \uB54C\uB9C8\uB2E4 \uB418\uB3CC\uB9BD\uB2C8\uB2E4
+      (\uB9CE\uC544\uC57C 12\uBC88, --nudge-max \uB85C \uBC14\uAFC8).
 
   node src/cli.ts check   (\uC5D4\uC9C4 \uC810\uAC80: \uC0D8\uD50C \uACB0\uACFC\uB97C \uD45C\uB85C \uCD9C\uB825)
 `;
@@ -6697,7 +7218,7 @@ async function main(argv) {
   if (lang === "en" || lang === "ko") setLang(lang);
   if (cmd === "extract") {
     if (!opts["pr-body"]) throw new Error(L("--pr-body \uD30C\uC77C\uC774 \uD544\uC694\uD569\uB2C8\uB2E4.", "--pr-body <file> is required."));
-    process.stdout.write(extractFromPrBody(readFileSync5(opts["pr-body"], "utf8")));
+    process.stdout.write(extractFromPrBody(readFileSync6(opts["pr-body"], "utf8")));
     return;
   }
   if (cmd === "ci" || cmd === "weak") {
@@ -6706,7 +7227,7 @@ async function main(argv) {
     let input;
     if (opts.hook && !process.stdin.isTTY) {
       try {
-        input = readFileSync5(0, "utf8");
+        input = readFileSync6(0, "utf8");
       } catch {
         input = void 0;
       }
@@ -6737,7 +7258,7 @@ async function main(argv) {
       jb = env.junitB;
       pr = env.prFile;
     }
-    const reqs = parseRequirements(readFileSync5(reqFile, "utf8"));
+    const reqs = parseRequirements(readFileSync6(reqFile, "utf8"));
     if (!reqs.length) throw new Error(L('\uC694\uAD6C\uC0AC\uD56D\uC744 \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. "- R1: \uBB38\uC7A5" \uD615\uC2DD\uC778\uC9C0 \uD655\uC778\uD558\uC138\uC694.', 'No requirements could be read. Each line must look like "- R1: sentence".'));
     const sets = [analyzeResult({ key: "A", repo, base: base2, ref: a, junit: ja })];
     if (b) sets.push(analyzeResult({ key: "B", repo, base: base2, ref: b, junit: jb }));
@@ -6758,7 +7279,7 @@ async function main(argv) {
     }
     const { writeOutputs: writeOutputs2 } = await Promise.resolve().then(() => (init_output(), output_exports));
     const out = resolve3(opts.out ?? (cmd === "demo" ? "out" : "verifylens-out"));
-    mkdirSync3(out, { recursive: true });
+    mkdirSync4(out, { recursive: true });
     const files = writeOutputs2(report, out, pr, cmd === "demo" && lang !== "en");
     console.log(L("\uB9AC\uD3EC\uD2B8\uB97C \uB9CC\uB4E4\uC5C8\uC2B5\uB2C8\uB2E4 (\uCF54\uB4DC\uB294 \uC774 PC \uBC16\uC73C\uB85C \uB098\uAC00\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4):", "Report written (your code did not leave this machine):"));
     for (const f of files) console.log("  " + f);

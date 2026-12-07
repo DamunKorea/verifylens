@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.32.0
+
+Does a passing test really guard the line? A new opt-in check for one pull request. No verdict changes on our earlier cases (it is off unless you ask for it).
+
+- **`ci --pr 123 --run-tests --nudge`: nudge each evidence line by one step.** For each requirement, VerifyLens changes its evidence line on purpose by one step (`5` → `6`, `>=` → `>`, `===` → `!==`, `true` → `false`, a condition turned around, or one call removed), runs that requirement's tests again, and puts the file back. Only lines this pull request changed are nudged, at most 3 per requirement and 12 runs in all (`--nudge-max` to change).
+  - A test that passed before and fails now **guards that line**. A requirement that was Not verified only because no test was linked becomes Verified when that test is the requirement's own: its name shares the requirement's words or names the function the requirement names. If the pull request wrote tests for the requirement, one of those must be the one that fails.
+  - If every test for the requirement still passes, **no test guards that line**, and a Verified requirement becomes Not verified. It says so only when those tests import that file and the line is in the code the requirement names; otherwise it says it could not nudge, and why.
+  - It does not nudge built files (`dist/`, `build/`, `out/`, minified or one-line files). When the evidence function has nothing to nudge, it tries the function this pull request changed that the requirement names (`proto.tz = function …` too). Tests run with `CI=true`, so snapshot files are not written.
+  - Output: one line per requirement in the command line, and a "Nudged one step" table in the job summary (`GITHUB_STEP_SUMMARY`) with each changed line before and after and the test that caught it. The GitHub Action does not run your tests, so it does not nudge.
+- **Measured** (our own reading of every changed verdict; each was checked by hand by changing the same line and running the whole test suite). Public pull requests in repositories we had not looked at:
+  - First run, 20 pull requests: 9 of 47 Not verified requirements correctly became Verified, and 5 verdicts went wrong (the line nudged was in a built file, the tests read the built file, or the line was not the code the requirement named). Not released; the rules above were added.
+  - Second run, rules written down before the run, 20 new pull requests from 5 more repositories (one that does not install on Windows was replaced, as the rules said). Tests ran on our machine in 16; in the other 4 the tests read a built file that needs a build first. 7 of 25 Not verified requirements correctly became Verified, each one caught by a test the pull request itself added that checks the requirement's point. None went wrong.
+  - The margin is small: one fewer would have missed the bar we set (a quarter). Counting the repository whose tests need a build, it is 7 of 33. A nudge is sometimes coarse (it turns a whole condition around, or removes a call); then "this test guards this line" is true, and whether it guards the requirement's point is decided only from the test's name and from the tests the pull request added.
+- 139 tests, VS Code integration test, earlier cases unchanged (80 files).
+
 ## 0.31.0
 
 Weak tests in Python too (pytest and unittest). No verdict changes on our earlier cases.

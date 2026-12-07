@@ -57,12 +57,15 @@ const HELP_EN = `VerifyLens — your code never leaves this machine (only ci --p
       new files included, with the base; --head checks a commit instead. Exits with 1 when a test checks
       no result. ci also does this when there is no requirements file, and so does the agent hook.
 
-  node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements file]
+  node src/cli.ts ci --pr 123 [--run-tests [--nudge]] [--junit report.xml] [--requirements file]
       Checks one pull request, private ones too. The requirements come from the PR text and the issues it
       closes, read with your own gh (only the text). The code is read from this machine's git, so check out
       the PR first (gh pr checkout 123). --run-tests runs your tests here (Vitest, Jest, node:test, or
       --test-command "…") and uses the results. Weak tests in the PR (no check, a fixed value, an unawaited
       check, a loosened or skipped test) are listed too.
+      --nudge changes each requirement's evidence line by one step (5 → 6, > → >=) and runs its tests
+      again: a test that now fails guards that line; if they all still pass, no test does. The file is
+      restored after each run (at most 12 runs; --nudge-max to change).
 
   node src/cli.ts check   (engine check: prints the sample result as text)
 `;
@@ -94,11 +97,14 @@ const HELP = `VerifyLens — 코드는 이 PC 밖으로 나가지 않습니다 (
       작업 폴더(커밋 전 · 새 파일 포함)를 기준과 비교하고, --head 를 주면 그 커밋을 봅니다. 결과를 확인하지 않는 검사가
       있으면 종료 코드 1. 요구사항 파일이 없을 때의 ci 와 에이전트 훅도 이것을 합니다.
 
-  node src/cli.ts ci --pr 123 [--run-tests] [--junit report.xml] [--requirements 파일]
+  node src/cli.ts ci --pr 123 [--run-tests [--nudge]] [--junit report.xml] [--requirements 파일]
       PR 하나를 확인합니다(비공개 저장소도). 요구사항은 PR 글과 그 PR 이 닫는 이슈에서 뽑고, 글만 내 gh 로 읽습니다.
       코드는 이 PC 의 git 에서 읽으므로 먼저 PR 을 꺼내 두세요(gh pr checkout 123). --run-tests 는 여기서 테스트를
       돌려(Vitest · Jest · node:test, 또는 --test-command "…") 결과를 씁니다. PR 의 약한 검사(확인 줄 없음 · 고정 값 ·
       기다리지 않는 확인 · 느슨하게 바꾼 검사 · 건너뛴 검사)도 함께 보여 줍니다.
+      --nudge 는 요구사항의 근거 줄을 한 칸 틀리게 바꾸고(5 → 6, > → >=) 그 검사를 다시 돌립니다. 실패하는 검사가
+      있으면 그 검사가 이 줄을 지키고, 모두 그대로 통과하면 지키는 검사가 없습니다. 파일은 돌릴 때마다 되돌립니다
+      (많아야 12번, --nudge-max 로 바꿈).
 
   node src/cli.ts check   (엔진 점검: 샘플 결과를 표로 출력)
 `;

@@ -16,7 +16,8 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { analyzeResult, evaluate } from './engine.ts';
+import { analyzeResult, evaluate, resummarize } from './engine.ts';
+import { nudgeLine, nudgeSummary, runNudges, type NudgePlan } from './nudge.ts';
 import { git, mergeBase, topLevel as gitTopLevel, uncommittedFiles, worktreeChangedFiles } from './git.ts';
 import { parseRequirements } from './requirements.ts';
 import { parseTestReport } from './tests.ts';
@@ -436,9 +437,12 @@ function checkPr(opts: Record<string, string>, dir: string, failOn: Set<Overall>
   if (!refExists(repo, head)) throw new UsageError(L(`PR 의 마지막 커밋이 이 PC 에 없습니다. 먼저 gh pr checkout ${meta.number} 을 해 주세요.`, `The pull request’s latest commit is not on this machine. Run gh pr checkout ${meta.number} first.`));
   const onHead = git(repo, ['rev-parse', 'HEAD']).trim() === head;
   let junit = opts.junit ? resolve(dir, opts.junit) : undefined;
+  const nudge = opts.nudge === 'true';
+  if (nudge && opts['run-tests'] !== 'true') throw new UsageError(L('--nudge 는 테스트를 돌려야 해서 --run-tests 와 함께 씁니다.', '--nudge runs your tests, so use it with --run-tests.'));
+  let plan: NudgePlan | null = null;
   if (opts['run-tests'] === 'true') {
     if (!onHead) throw new UsageError(L(`--run-tests 는 꺼내 둔 코드에서 테스트를 돌립니다. 먼저 gh pr checkout ${meta.number} 을 해 주세요.`, `--run-tests runs your tests on the checked-out code. Run gh pr checkout ${meta.number} first.`));
-    const plan = detectTestPlan(repo, opts['test-command'] ?? '');
+    plan = detectTestPlan(repo, opts['test-command'] ?? '');
     if (!plan) throw new UsageError(L('테스트를 돌리는 방법을 알아내지 못했습니다 (Vitest · Jest · node:test 를 찾습니다). --test-command 로 정해 주세요. ${report} 는 결과 파일 경로로 바뀝니다.', 'Could not tell how to run your tests (it looks for Vitest, Jest and node:test). Set one with --test-command; ${report} is replaced with the report path.'));
     say(L(`테스트를 돌립니다 (${plan.framework}): ${plan.command}`, `Running your tests (${plan.framework}): ${plan.command}`));
     // 테스트가 실패해도(종료 코드 1) 결과 파일은 읽는다. 테스트의 출력은 사람이 보게 표준 오류로.
@@ -457,6 +461,13 @@ function checkPr(opts: Record<string, string>, dir: string, failOn: Set<Overall>
   if (!junit) say(L('테스트 결과 없이 판단합니다. --run-tests 를 붙이면 이 PC 에서 테스트를 돌려 결과를 씁니다.', 'Judging without test results. Add --run-tests to run your tests on this machine and use the results.'));
   const set = analyzeResult({ key: 'A', repo, base, ref: head, junit, prScope: true });
   const report = evaluate([set], reqs, repo, base);
+  // 「한 칸 틀려 보기」(0.32.0): 근거 줄을 한 칸 틀리게 바꾸고 관련 검사만 다시 돌린다. 바꾼 파일은 늘 되돌린다
+  if (nudge && plan && junit) {
+    const maxRuns = Number(opts['nudge-max'] ?? '') || 12;
+    say(L(`한 칸 틀려 봅니다: 요구사항의 근거 줄을 일부러 한 칸 틀리게 바꾸고 관련 검사를 다시 돌립니다 (많아야 ${maxRuns}번, 바꾼 파일은 끝나면 되돌림).`, `Nudging: each requirement’s evidence line is changed by one step and its tests are run again (at most ${maxRuns} runs; files are restored afterwards).`));
+    runNudges({ repo, base, head, report, set, plan, maxRuns, say });
+    resummarize(report);
+  }
   return finish({ opts, hook: undefined, input: {}, io, say, pass: () => 0, dir, repo, base, head: `PR #${meta.number}`, worktree: false, failOn, set, report, rerun: { notRun: [], passedNow: [] }, reqPath });
 }
 
@@ -502,6 +513,9 @@ function finish(f: Finish): number {
     if (hook) continue;
     const reasons = undecidedReasons(report, s).map((k) => undecidedLabel(k));
     say(`${s.req.id} · ${wOverall(s.overall)}${reasons.length ? ` (${reasons.join(', ')})` : ''} — ${s.req.text}${why(s) ? `\n    ${why(s)}` : ''}`);
+    // 「한 칸 틀려 보기」 결과 (--nudge, 0.32.0)
+    const nudged = set.perReq[s.req.id]?.nudge;
+    if (nudged) say(`    ${nudgeLine(nudged, getLang())}`);
     // 이번 변경에서 이 요구사항의 검사를 바꾸거나 지웠으면 (판정과 상관없이 알린다)
     const changed = changedTests(report, s.req.id);
     for (const { e } of changed) say(`    ⚠ ${changedTestLine(e)}`);
@@ -541,7 +555,9 @@ function finish(f: Finish): number {
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (summaryFile && !hook) {
     const guide = fixGuide ? `\n### ${L('고칠 것', 'What to fix')}\n\n\`\`\`text\n${fixGuide.replace(/```/g, "'''")}\n\`\`\`\n` : '';
-    appendFileSync(summaryFile, prSummary({ kind: 'repo', repo, report, notes: [] }) + '\n' + guide);
+    // 「한 칸 틀려 보기」를 했으면 그 칸도 (바꾼 줄의 전후 · 잡은 검사)
+    const nudged = nudgeSummary(report, getLang());
+    appendFileSync(summaryFile, prSummary({ kind: 'repo', repo, report, notes: [] }) + '\n' + (nudged ? `${nudged}\n` : '') + guide);
   }
 
   const names = [...failOn].map((o) => wOverall(o)).join(L(' · ', ' or '));

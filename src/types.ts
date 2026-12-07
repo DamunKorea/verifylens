@@ -116,7 +116,62 @@ export type FileAnalysis = {
 
 export type SchemaField = { file: string; line: number; name: string; checked: boolean };
 
-export type TestCase = { name: string; status: 'pass' | 'fail' | 'skip'; message: string };
+export type TestCase = {
+  name: string;
+  status: 'pass' | 'fail' | 'skip';
+  message: string;
+  /** 검사 파일 (보고서에 있을 때만: Vitest JUnit 의 classname · Jest JSON 의 파일). 「한 칸 틀려 보기」에서 돌릴 파일을 고를 때 쓴다 */
+  file?: string;
+};
+
+/**
+ * 「한 칸 틀려 보기」 한 번 (0.32.0): 근거 줄을 일부러 한 칸 틀리게 바꾸고(5 → 6, > → >=) 관련 검사를 다시 돌린 결과.
+ * 원래 코드에서 통과한 검사가 실패하면 그 검사가 이 줄을 지킨다.
+ */
+export type NudgeTry = {
+  file: string;
+  line: number;
+  /** 바꾸기 전 · 뒤 글 (0x7fffffff → 0x80000000) */
+  from: string;
+  to: string;
+  /** 경계를 바꿨다: 요구사항의 숫자, 또는 그 숫자와 견주는 비교 */
+  edge: boolean;
+  /** 원래 코드에서 통과했는데 바꾼 코드에서 실패한 검사 */
+  failed: string[];
+  /** 돌린 검사 가운데 원래 코드에서 통과한 것의 수 */
+  ran: number;
+  /** 그 가운데 이 요구사항의 검사로 볼 것(이름에 요구사항 낱말 둘 이상, 경계를 바꿨으면 하나 이상)의 수 */
+  named: number;
+  /** 돌린 검사 가운데 원래 코드에서 통과한 것의 이름 */
+  names: string[];
+  /** 결과를 읽지 못함 (바꾼 코드가 돌지 않음 · 시간 초과 · 보고서 없음) */
+  error?: 'no-report' | 'timeout';
+  /** 바꾼 곳의 칸 (1부터) · 그 줄의 바꾸기 전 · 뒤 글 (화면에서 전후를 보이는 데 씀, 0.32.0) */
+  col?: number;
+  before?: string;
+  after?: string;
+  /** 줄을 바꾼 것이 아니라 부르는 문장 하나를 지움 (from 이 지운 글) */
+  drop?: boolean;
+  /** 검사 이름 → 그 검사의 파일 (보고서가 알려 준 것만) */
+  fileOf?: Record<string, string>;
+  /** 실패한 검사 가운데 이번 PR 이 더한 것 */
+  prFailed?: string[];
+};
+export type NudgeResult = {
+  /** guarded: 검사가 이 줄을 지킴 · unguarded: 관련 검사가 모두 그대로 통과 · unknown: 판단 못 함 */
+  verdict: 'guarded' | 'unguarded' | 'unknown';
+  tries: NudgeTry[];
+  /** 실패한 검사 가운데 이름에 요구사항의 낱말을 담은 것이 있다 */
+  named: boolean;
+  /** unknown 인 까닭 (generated: 근거가 빌드된 파일 · unseen: 이 요구사항의 검사가 그 파일을 읽지 않음 · off-unit: 근거 줄이 요구사항이 말한 코드가 아님) */
+  why?: 'no-site' | 'no-tests' | 'dirty' | 'error' | 'limit' | 'generated' | 'unseen' | 'off-unit';
+  /** 근거 단위에 바꿔 볼 곳이 없어, 요구사항이 이름을 댄 함수 가운데 이번 PR 이 바꾼 것을 틀려 봄 */
+  via?: 'pr-code';
+  /** via 가 pr-code 일 때 틀려 본 함수 */
+  at?: { file: string; fn: string; line: number };
+  /** PR 이 이 요구사항에 쓴 검사는 그대로 통과했다 (다른 검사만 실패 — 판정에는 쓰지 않음) */
+  notOwn?: boolean;
+};
 
 export type Requirement = {
   id: string;
@@ -243,6 +298,8 @@ export type ReqResult = {
   weak?: WeakTest[];
   /** 통과한 이어진 검사가 모두 「통과해도 아무것도 확인하지 못하는」 것이다. 「확인됨」이라 하지 않는다 (0.29.0) */
   cantFail?: boolean;
+  /** 「한 칸 틀려 보기」 결과 (--nudge 를 줄 때만, 0.32.0) */
+  nudge?: NudgeResult;
 };
 
 export type ResultSet = {

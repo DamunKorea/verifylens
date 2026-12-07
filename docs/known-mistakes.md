@@ -100,6 +100,13 @@ This is a note next to the verdict, not a verdict. What it gets wrong:
 - **Not compared:** parameterised tests (`it.each`), snapshot files, and tests whose name is built at run time.
 - **Found on the way and fixed before release:** renaming input values inside `expect(...)` (`'fig'` → `'jam'`) was shown as a changed expected value. Only values in the expected part, and numbers anywhere, count now.
 
+## Nudged one step (`--nudge`, since 0.32.0)
+
+- **Wrong before release (fixed):** on the first run (20 public pull requests), 5 of the changed verdicts were wrong. A line in a built file (`dist/`, minified) was nudged, so a correct Verified became Not verified; tests that read the built package could not see a change in the source; and a line that was not the code the requirement named was called "no test guards this line". Built files are no longer nudged, "no test guards" needs the tests to import that file and the line to be in the code the requirement names, and a requirement whose pull request wrote tests needs one of those to fail.
+- **Coarse nudges:** turning a whole condition around or removing a call can break many tests at once. "This test guards this line" is then true, but whether the test guards the requirement's point is decided only from the test's name and from the tests the pull request added.
+- **Does nothing** when the tests do not run on your machine from the source files (an install that needs another OS, tests that read a build), when the evidence line is outside the change and the requirement names no function the change touched, and in the GitHub Action (it does not run your tests). One repository on the second run gave no test results after any nudge (Jest); the reason is not found yet, and verdicts were left as they were.
+- Only one step per line, at most 3 per requirement: a test can still miss other changes to the same line.
+
 ## Always true
 
 - TypeScript and JavaScript only.
@@ -209,6 +216,13 @@ VerifyLens 는 LLM 이 아니라 규칙으로 판단해서, 규칙을 고치기 
 - **놓침:** 요구사항에 이어진 검사만 보여 줌. 0.19.0 에서는 한국어 키워드와 한국어 검사 이름(「잠금」과 「잠근다」)이 이어지지 않아 바뀐 것이 안 보였음. 0.20.0 부터 한국어 키워드를 용어집으로 읽어 그 사례는 보임. 요구사항과 겹치는 것이 하나도 없는 검사 이름은 여전히 놓침
 - **견주지 않음:** 매개변수 검사(`it.each`), 스냅샷 파일, 실행할 때 이름을 만드는 검사
 - **만들던 중 찾아 공개 전에 고침:** `expect(...)` 안의 입력 값 이름만 바꾼 것(`'fig'` → `'jam'`)을 기대값이 바뀐 것으로 보임. 이제 기대값 자리의 값과, 어디서든 바뀐 숫자만 셈
+
+### 한 칸 틀려 보기 (`--nudge`, 0.32.0 부터)
+
+- **공개 전에 틀린 것 (고침):** 첫 측정(공개 PR 20개)에서 판정이 바뀐 것 가운데 5개가 틀림. 빌드된 파일(`dist/`, 압축 파일)의 줄을 바꿔 맞던 「확인됨」을 「미확인」으로 내렸고, 빌드된 꾸러미를 읽는 검사는 소스를 바꿔도 보지 못했으며, 요구사항이 이름을 댄 코드가 아닌 줄에 「지키는 검사 없음」이라 함. 이제 빌드된 파일은 바꾸지 않고, 「지키는 검사 없음」은 검사가 그 파일을 import 하고 그 줄이 요구사항이 댄 코드 안에 있을 때만 말하며, PR 이 그 요구사항에 검사를 썼으면 그 검사가 실패해야 올림
+- **거친 바꿈:** 조건 전체를 뒤집거나 부르는 문장을 지우면 검사가 한꺼번에 많이 깨질 수 있음. 그때 「이 검사가 이 줄을 지킴」은 사실이지만, 요구사항의 요점을 지키는지는 검사 이름과 PR 이 더한 검사로만 가림
+- **아무것도 하지 않음:** 소스 파일로 이 PC 에서 검사가 돌지 않을 때(다른 OS 가 있어야 설치되는 꾸러미 · 빌드 결과를 읽는 검사), 근거 줄이 이번 변경 밖이고 요구사항이 이번 변경이 바꾼 함수의 이름을 대지 않을 때, GitHub Action(테스트를 돌리지 않음). 두 번째 측정에서 한 저장소(Jest)는 틀려 본 뒤 검사 결과를 하나도 못 읽음 — 원인은 아직 못 찾았고 판정은 그대로 둠
+- 줄마다 한 칸만, 요구사항마다 많아야 3번: 같은 줄의 다른 바꿈은 검사가 놓칠 수 있음
 
 ### 늘 그런 것
 
