@@ -4,7 +4,7 @@
 
 VerifyLens는 LLM 없이 규칙으로 판정합니다. 같은 입력이면 같은 판정이 나옵니다. [`/ship` 같은 AI 리뷰·고침 도구와 함께 쓰는 법](#ai-리뷰--고침-도구와-함께)
 
-**[브라우저에서 바로 해 보기 →](https://damunkorea.github.io/verifylens/?lang=ko)** · [틀린 판정 공개 기록](docs/known-mistakes.md#한국어)
+**[브라우저에서 바로 해 보기 →](https://damun-studio.github.io/verifylens/?lang=ko)** · [틀린 판정 공개 기록](docs/known-mistakes.md#한국어)
 
 ![통과한 검사와 늦은 잠금, 확인 줄 없는 테스트, 판정 규칙과 공개 기록](docs/first-look.ko.png)
 
@@ -19,7 +19,7 @@ VerifyLens는 LLM 없이 규칙으로 판정합니다. 같은 입력이면 같�
 **요구사항 파일이 아직 없다면, 약한 검사부터.** AI 가 테스트를 고친 저장소 어디서나:
 
 ```bash
-npx -y github:DamunKorea/verifylens weak
+npx -y github:damun-studio/verifylens weak
 ```
 
 이번 변경이 더하거나 바꾼 검사 가운데 결과를 확인하지 않는 것(확인 줄 없음 · `expect(true).toBe(true)` · `()` 없는 확인 · 방금 정한 가짜 값을 그대로 확인 · `await` 없는 비동기 확인)과 약하게 만든 것을 보여 줍니다. 결과를 확인하지 않는 검사가 있으면 종료 코드 1. 요구사항 파일이 없을 때는 GitHub Action 과 에이전트 훅도 같은 것을 합니다.
@@ -30,7 +30,7 @@ AI가 「요구사항 전부 반영, 완료」라고 답하고, **테스트도 �
 
 ![체험 페이지의 「다름」 카드: 요구사항은 5번째, 코드는 6번째에 동작하고 검사는 통과. 사슬에 요구사항과 거기서 읽은 것(「5회」, 「찾는 낱말: account · lock · fail · consecutive」), 코드 줄 src/auth.ts:10 user.failures > 5, 통과한 검사, 「6번째 시도 (요구 5) 1번 늦음」이 이어지고, 점 두 줄이 각각 동작하는 자리를 보여 줍니다.](docs/chain-card.ko.png)
 
-<sub>[체험 페이지](https://damunkorea.github.io/verifylens/?lang=ko)의 카드를 엔진이 그린 그대로 찍었습니다. 요구사항(과 LLM 없이 거기서 읽은 것) → 코드 줄 → 검사 → 동작에서 마지막 칸만 어긋나고, 검사는 통과합니다.</sub>
+<sub>[체험 페이지](https://damun-studio.github.io/verifylens/?lang=ko)의 카드를 엔진이 그린 그대로 찍었습니다. 요구사항(과 LLM 없이 거기서 읽은 것) → 코드 줄 → 검사 → 동작에서 마지막 칸만 어긋나고, 검사는 통과합니다.</sub>
 
 ```text
 요구사항      연속 5회 실패하면 계정을 잠근다
@@ -80,7 +80,7 @@ VerifyLens: the code does not match 1 requirement(s) in .verifylens/requirements
 Fix the code so it does what each requirement says. If a requirement itself looks wrong, ask the user instead of changing the requirements file or the check.
 ```
 
-<sub>우리 [데모 PR](https://github.com/DamunKorea/verifylens/pull/1)에 실제로 돌린 출력입니다(영어 판). 에이전트 훅이 돌려주는 글과 같습니다.</sub>
+<sub>우리 [데모 PR](https://github.com/damun-studio/verifylens/pull/1)에 실제로 돌린 출력입니다(영어 판). 에이전트 훅이 돌려주는 글과 같습니다.</sub>
 
 실패한 검사를 고치는 쪽이 사람이든, 에이전트든, `/ship` 같은 도구든 같은 것을 받습니다.
 - 그 줄
@@ -120,12 +120,12 @@ Windows에서는 `demo-windows.cmd`를 더블클릭해도 됩니다. PowerShell�
 
 | 채널 | 버전 | 상태 |
 |---|---|---|
-| [GitHub Release](https://github.com/DamunKorea/verifylens/releases/tag/v0.32.0) | 0.32.0 | 공개 |
+| [GitHub Release](https://github.com/damun-studio/verifylens/releases/tag/v0.32.0) | 0.32.0 | 공개 |
 | [VS Code 장터](https://marketplace.visualstudio.com/items?itemName=damun.verifylens) | 0.32.0 | 공개 |
 | [Open VSX](https://open-vsx.org/extension/damun/verifylens) | 0.32.0 | 공개 |
 | [GitHub 마켓플레이스 (Action)](https://github.com/marketplace/actions/verifylens) | 0.32.0 | 공개 |
 | Cursor 확장 검색 | 0.21.0 | Open VSX에서 복사 대기 |
-| [JetBrains 미리 보기 (GitHub)](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.23.0) | 0.23.0 | zip으로 설치 가능 |
+| [JetBrains 미리 보기 (GitHub)](https://github.com/damun-studio/verifylens/releases/tag/jetbrains-v0.23.0) | 0.23.0 | zip으로 설치 가능 |
 | [JetBrains 장터](https://plugins.jetbrains.com/plugin/36281-verifylens) | 0.22.1 | 공개 |
 
 판마다 같은 방법으로 잰 결과: [docs/benchmark.md](docs/benchmark.md)
@@ -138,7 +138,7 @@ Windows에서는 `demo-windows.cmd`를 더블클릭해도 됩니다. PowerShell�
 
 - **VS Code:** 확장 검색에서 **VerifyLens**를 찾아 **설치**를 누릅니다([장터 페이지](https://marketplace.visualstudio.com/items?itemName=damun.verifylens)).
 - **Cursor:** 확장 검색에서 **VerifyLens**를 찾아 **설치**를 누릅니다. [Open VSX](https://open-vsx.org/extension/damun/verifylens)에서 받아 옵니다. Open VSX를 쓰는 다른 에디터(VSCodium, Windsurf)에서도 같은 방법으로 찾을 수 있을 것으로 보지만, 직접 확인하지는 않았습니다.
-- **파일로 넣기:** [최신 Release](https://github.com/DamunKorea/verifylens/releases/latest)에서 `.vsix`를 받아 **확장 → ⋯ → VSIX에서 설치…**로 넣습니다.
+- **파일로 넣기:** [최신 Release](https://github.com/damun-studio/verifylens/releases/latest)에서 `.vsix`를 받아 **확장 → ⋯ → VSIX에서 설치…**로 넣습니다.
 
 왼쪽 VerifyLens 아이콘을 누르고 **샘플로 해 보기**를 누르세요. 화면 글은 VS Code 화면 언어를 따릅니다. VS Code를 영어로 쓰면 영어(**Try the sample**)로 나오고, 설정 `verifylens.language`를 `ko`로 두면 언제나 한국어로 나옵니다. `.vsix`를 직접 만들려면:
 
@@ -155,7 +155,7 @@ npm run package     # verifylens-<버전>.vsix 를 만듭니다
 IntelliJ IDEA · WebStorm 같은 JetBrains IDE용입니다. VS Code 확장과 같은 엔진을 그대로 돌리므로 판정이 같습니다. 왼쪽 **VerifyLens** 도구 창에 한 줄 요약과 요구사항별 상태 · 근거 줄이 나오고(누르면 그 줄로 이동), 근거 줄에는 줄 번호 옆 아이콘과 줄 끝 설명이 붙습니다. **내 변경 확인**은 커밋 전 변경까지 기준 브랜치와 비교하고, 파일이 저장되면 스스로 다시 확인합니다. **샘플로 해 보기**도 있습니다. 화면 글은 IDE 화면 언어를 따라 한국어 · 영어로 나옵니다.
 
 - **필요한 것:** 2026.1 이상의 JetBrains IDE, 이 PC의 **Node.js 18 이상**(엔진을 Node로 돌립니다. 없으면 무엇을 설치할지 알려 줍니다), git.
-- **설치:** IDE의 **Settings → Plugins → Marketplace**에서 **VerifyLens**를 찾아 **Install**을 누릅니다([장터 페이지](https://plugins.jetbrains.com/plugin/36281-verifylens), 장터 판은 0.22.1). 가장 새 미리 보기 0.23.0(IDE 안 약한 검사 · 파이썬 검사 파일도)은 GitHub 에 먼저 올라갑니다: [JetBrains 미리 보기 Release](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.23.0)에서 `verifylens-jetbrains-0.23.0.zip`을 받아(압축을 풀지 말고) IDE의 **Settings → Plugins → ⚙ → Install Plugin from Disk…**에서 골라도 됩니다. 직접 만들려면 아래처럼 합니다.
+- **설치:** IDE의 **Settings → Plugins → Marketplace**에서 **VerifyLens**를 찾아 **Install**을 누릅니다([장터 페이지](https://plugins.jetbrains.com/plugin/36281-verifylens), 장터 판은 0.22.1). 가장 새 미리 보기 0.23.0(IDE 안 약한 검사 · 파이썬 검사 파일도)은 GitHub 에 먼저 올라갑니다: [JetBrains 미리 보기 Release](https://github.com/damun-studio/verifylens/releases/tag/jetbrains-v0.23.0)에서 `verifylens-jetbrains-0.23.0.zip`을 받아(압축을 풀지 말고) IDE의 **Settings → Plugins → ⚙ → Install Plugin from Disk…**에서 골라도 됩니다. 직접 만들려면 아래처럼 합니다.
 - **한계:** 테스트 실행 단추, 요구사항 가져오기, PR 요약 복사, 리포트 화면, 두 브랜치 비교는 아직 없습니다. IntelliJ IDEA 2026.3과 Android Studio 2026.1(같은 IntelliJ 플랫폼)에서 자동 시험과 실제 창(IntelliJ IDEA, 영어 · 한국어)으로 확인했고, WebStorm에서는 아직 직접 돌려 보지 못했습니다.
 
 ```bash
@@ -170,7 +170,7 @@ cd jetbrains
 설치 없이 한 줄로 됩니다(Node.js 22.18+ 와 git 필요). 저장소의 `.verifylens/requirements.md` 에 요구사항을 적고(`- R1: 연속 5회 실패하면 계정을 잠근다`) 이렇게 돌립니다.
 
 ```bash
-npx -y github:DamunKorea/verifylens ci --worktree
+npx -y github:damun-studio/verifylens ci --worktree
 ```
 
 작업 폴더(커밋 전 파일 포함)를 `origin/main`(없으면 `main`)과 비교해 요구사항마다 한 줄씩 보여 주고, 「다름」 · 「실패」가 있으면 종료 코드 1 로 끝납니다. 처음 한 번은 GitHub 에서 VerifyLens 를, 코드를 읽는 데 쓰는 TypeScript 와 함께 내려받고, 그 뒤로는 내려받은 것을 다시 씁니다.
@@ -179,7 +179,7 @@ npx -y github:DamunKorea/verifylens ci --worktree
 
 ```bash
 gh pr checkout 123
-npx -y github:DamunKorea/verifylens ci --pr 123 --run-tests
+npx -y github:damun-studio/verifylens ci --pr 123 --run-tests
 ```
 
 요구사항은 PR 글과 그 PR 이 닫는 이슈에서 뽑습니다. 글만 내 `gh` 로 읽으므로 요구사항 파일이 없어도 됩니다. 코드는 이 PC 의 git 에서 읽고, `--run-tests` 는 여기서 테스트를 돌려(Vitest · Jest · node:test, 또는 `--test-command "…"`) 그 결과를 씁니다. 코드는 PC 밖으로 나가지 않습니다.
@@ -220,7 +220,7 @@ jobs:
           fetch-depth: 0          # 기준 브랜치와 비교하려면 필요합니다
       # 선택: 테스트를 JUnit 결과로 남기면 검사까지 함께 봅니다. 예:
       # - run: npx vitest run --reporter=junit --outputFile=junit.xml
-      - uses: DamunKorea/verifylens@v0.32.0
+      - uses: damun-studio/verifylens@v0.32.0
         with:
           requirements: .verifylens/requirements.md
           junit: junit.xml        # 결과 파일이 없으면 지웁니다
@@ -228,7 +228,7 @@ jobs:
           lang: ko
 ```
 
-코드는 러너 안에서만 분석하고 밖으로 보내지 않습니다. 같은 검사를 PC 에서는 `npx -y github:DamunKorea/verifylens ci --repo . --base origin/main --requirements .verifylens/requirements.md` 로 돌립니다.
+코드는 러너 안에서만 분석하고 밖으로 보내지 않습니다. 같은 검사를 PC 에서는 `npx -y github:damun-studio/verifylens ci --repo . --base origin/main --requirements .verifylens/requirements.md` 로 돌립니다.
 
 ## AI 에이전트가 「끝났다」고 하기 전에 검사하기 (훅)
 
@@ -242,7 +242,7 @@ jobs:
 - **실패했던 검사를 다시 돌렸는지 봅니다.** 실패한 검사 이름을 git 폴더 안(`.git/verifylens-failed-tests.json`, 커밋되지 않음)에 적어 두고, 코드가 바뀐 뒤 새 결과에 그 검사가 없거나 결과가 코드보다 오래됐으면 「다시 돌리지 않음」으로 알립니다. 훅은 그 검사 이름을 짚어 한 번 다시 돌리라고 돌려보내고, 「실패」 요구사항에는 실패한 검사 이름도 함께 적습니다. 통과하면 목록에서 지웁니다. (X 댓글에서 받은 생각: 버그를 고쳤다고 하기 전에 원래 실패하던 단계를 그대로 다시 돌린다)
 - **통과하려고 바꾼 검사를 봅니다.** 검사 파일을 기준과 검사 단위로 견줍니다. 요구사항에 이어진 검사의 숫자가 바뀌었거나(`i < 5` → `i < 6`), 기대값이 바뀌었거나, 확인을 느슨하게 · 거꾸로 바꿨거나(`toBe(0)` → `toBeGreaterThanOrEqual(0)`), 확인 줄을 지웠거나, 검사를 지우거나 건너뛰게 했으면, 요구사항이 「확인됨」이어도 훅이 한 번 검사를 요구사항대로 되돌리라고 돌려보냅니다. PR 요약과 검사 줄의 주석에도 같은 말이 나옵니다. (X 에서 여러 사람이 말한 「에이전트가 검사를 고쳐서 초록을 만든다」)
 
-아래 명령에는 Node.js 22.18+ 와 git 만 있으면 됩니다. `npx` 가 처음 한 번 GitHub 에서 VerifyLens 를 내려받고(첫 실행은 1분쯤 걸릴 수 있음) 그 뒤로는 다시 씁니다. 받아 둔 저장소를 쓰려면 `npx -y github:DamunKorea/verifylens` 를 `node --no-warnings /path/to/verifylens/src/cli.ts` 로 바꿉니다.
+아래 명령에는 Node.js 22.18+ 와 git 만 있으면 됩니다. `npx` 가 처음 한 번 GitHub 에서 VerifyLens 를 내려받고(첫 실행은 1분쯤 걸릴 수 있음) 그 뒤로는 다시 씁니다. 받아 둔 저장소를 쓰려면 `npx -y github:damun-studio/verifylens` 를 `node --no-warnings /path/to/verifylens/src/cli.ts` 로 바꿉니다.
 
 **Claude Code** — 프로젝트의 `.claude/settings.json`. Claude 는 이 말을 「멈추지 말고 계속할 이유」로 받습니다(`"decision": "block"`).
 
@@ -252,7 +252,7 @@ jobs:
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "npx -y github:DamunKorea/verifylens ci --hook claude", "timeout": 120 }
+          { "type": "command", "command": "npx -y github:damun-studio/verifylens ci --hook claude", "timeout": 120 }
         ]
       }
     ]
@@ -267,7 +267,7 @@ jobs:
   "version": 1,
   "hooks": {
     "stop": [
-      { "command": "npx -y github:DamunKorea/verifylens ci --hook cursor" }
+      { "command": "npx -y github:damun-studio/verifylens ci --hook cursor" }
     ]
   }
 }
@@ -277,7 +277,7 @@ jobs:
 
 ```sh
 #!/bin/sh
-npx -y github:DamunKorea/verifylens ci --worktree
+npx -y github:damun-studio/verifylens ci --worktree
 ```
 
 Windows 에서 각 도구가 주는 훅 입력을 명령에 그대로 넣어 시험했습니다(`vscode/test/ci.test.ts`). 공개된 `npx` 명령도 Claude Code 가 Stop 훅을 돌리는 방식 그대로 돌려 봤습니다. npm 캐시가 빈 첫 실행은 30초(위 제한은 120초), 그 뒤로는 8~9초였습니다. 에이전트가 직접 짜고 → 막히고 → 고치는 실제 세션 기록은 아직 없습니다.

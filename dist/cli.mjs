@@ -7294,7 +7294,7 @@ async function main(argv) {
     return;
   }
   const viaNpx = /dist[\\/]cli\.mjs$/.test(process.argv[1] ?? "");
-  console.log(L(HELP, HELP_EN).replaceAll("node src/cli.ts", viaNpx ? "npx -y github:DamunKorea/verifylens" : "node src/cli.ts"));
+  console.log(L(HELP, HELP_EN).replaceAll("node src/cli.ts", viaNpx ? "npx -y github:damun-studio/verifylens" : "node src/cli.ts"));
 }
 main(process.argv.slice(2)).catch((e) => {
   console.error(L("\uC624\uB958:", "Error:"), e instanceof Error ? e.message : e);

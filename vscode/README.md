@@ -19,13 +19,13 @@ VerifyLens checks each requirement against your git diff and the tests that actu
 - **Unknown stays unknown.** No test or an unresolved call means "not verified", never "looks fine".
 - **You decide.** Every mark links back to the code line or test that produced it.
 - **Same input, same verdict.** Rules, not a model reading your change afresh each time.
-- **Tests that check nothing are flagged.** A test your change added or changed that checks no result (`expect(true).toBe(true)`, a matcher without `()`, the value just given to a mock, an async check without `await`) or that it weakened shows up in the Problems list, and a requirement linked only to such tests is not Verified. No requirements file yet? `npx -y github:DamunKorea/verifylens weak` lists them in a terminal. Python test files (pytest, unittest) are read for weak tests too.
+- **Tests that check nothing are flagged.** A test your change added or changed that checks no result (`expect(true).toBe(true)`, a matcher without `()`, the value just given to a mock, an async check without `await`) or that it weakened shows up in the Problems list, and a requirement linked only to such tests is not Verified. No requirements file yet? `npx -y github:damun-studio/verifylens weak` lists them in a terminal. Python test files (pytest, unittest) are read for weak tests too.
 
-**Next to AI review tools.** AI review and fix tools, such as Claude Code's new `/ship`, tell you what a model thinks of a change and fix what they find. VerifyLens checks each requirement you wrote, by rules, and points at the exact line. Run it as a pull request check with the [GitHub Action](https://github.com/DamunKorea/verifylens#use-it-in-ci-github-actions): when it fails, the log says what to fix, for you, your agent or a fixer tool. ([More](https://github.com/DamunKorea/verifylens#next-to-ai-review-and-fix-tools). We have not tried it with `/ship` ourselves yet.)
+**Next to AI review tools.** AI review and fix tools, such as Claude Code's new `/ship`, tell you what a model thinks of a change and fix what they find. VerifyLens checks each requirement you wrote, by rules, and points at the exact line. Run it as a pull request check with the [GitHub Action](https://github.com/damun-studio/verifylens#use-it-in-ci-github-actions): when it fails, the log says what to fix, for you, your agent or a fixer tool. ([More](https://github.com/damun-studio/verifylens#next-to-ai-review-and-fix-tools). We have not tried it with `/ship` ourselves yet.)
 
-![Two different checks: AI review and fix next to VerifyLens](https://raw.githubusercontent.com/DamunKorea/verifylens/main/docs/vs-ai-review.png)
+![Two different checks: AI review and fix next to VerifyLens](https://raw.githubusercontent.com/damun-studio/verifylens/main/docs/vs-ai-review.png)
 
-![VerifyLens in VS Code](https://raw.githubusercontent.com/DamunKorea/verifylens/main/docs/demo.gif)
+![VerifyLens in VS Code](https://raw.githubusercontent.com/damun-studio/verifylens/main/docs/demo.gif)
 
 > v0 preview: analyzes **TypeScript and JavaScript**. The UI is in **English or Korean**, following VS Code's display language (`verifylens.language` overrides it).
 
@@ -35,7 +35,7 @@ VerifyLens checks each requirement against your git diff and the tests that actu
 
 - **VS Code:** open the Extensions view, search for **VerifyLens** and click **Install** ([Marketplace page](https://marketplace.visualstudio.com/items?itemName=damun.verifylens)).
 - **Cursor:** search for **VerifyLens** in the Extensions view and click **Install**. It comes from [Open VSX](https://open-vsx.org/extension/damun/verifylens). Other editors that use Open VSX (VSCodium, Windsurf) should find it the same way, but have not been checked.
-- **Or from a file:** download the `.vsix` from the [latest release](https://github.com/DamunKorea/verifylens/releases/latest), then **Extensions → ⋯ → Install from VSIX…**.
+- **Or from a file:** download the `.vsix` from the [latest release](https://github.com/damun-studio/verifylens/releases/latest), then **Extensions → ⋯ → Install from VSIX…**.
 
 ## Try it in 10 seconds
 
@@ -93,7 +93,7 @@ If your CI already writes a report, point `verifylens.junitPath` at it (JUnit XM
 - Requirement ↔ code linking is rule-based and can be wrong; the report shows why each line was picked.
 - TypeScript and JavaScript only.
 
-Source, issues and feedback: https://github.com/DamunKorea/verifylens
+Source, issues and feedback: https://github.com/damun-studio/verifylens
 
 Updates and misses on X: [@the_100_9](https://x.com/the_100_9)
 

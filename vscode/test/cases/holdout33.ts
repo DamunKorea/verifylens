@@ -1,6 +1,6 @@
 // 서른네 번째 묶음: 근거 줄(11/22). 고치기 전에 썼다.
 // 막는 요구사항(「잠긴 계정은 로그인할 수 없다」)의 진짜 검사 줄 옆에, 같은 낱말이 블록 안에 들어 있는 다른 if 블록이 있는 코드.
-// 데모 PR(DamunKorea/verifylens#1)에서 찾음: 비밀번호 확인 블록 안의 `locked = true` · `BAD_LOGIN` 때문에 그 블록이 근거로 뽑혔다.
+// 데모 PR(damun-studio/verifylens#1)에서 찾음: 비밀번호 확인 블록 안의 `locked = true` · `BAD_LOGIN` 때문에 그 블록이 근거로 뽑혔다.
 // ev: 「확인됨」이어야 하는 코드에서 근거 줄에 있어야 할 글. 검사가 없는 코드는 「미확인」이어야 한다(블록 안 낱말만으로 「확인됨」이면 안 된다).
 import type { Case, Variant } from './corpus.ts';
 

@@ -13,9 +13,9 @@ const LINKS = {
   vscode: 'https://marketplace.visualstudio.com/items?itemName=damun.verifylens',
   openvsx: 'https://open-vsx.org/extension/damun/verifylens',
   // 판마다 바뀌는 Release 주소 대신, 최신 zip 을 안내하는 JetBrains 안내 글로 보낸다 (전에는 0.4.1 에 머물러 있었다)
-  jetbrains: 'https://github.com/DamunKorea/verifylens/tree/main/jetbrains#readme',
-  github: 'https://github.com/DamunKorea/verifylens',
-  issue: 'https://github.com/DamunKorea/verifylens/issues/new',
+  jetbrains: 'https://github.com/damun-studio/verifylens/tree/main/jetbrains#readme',
+  github: 'https://github.com/damun-studio/verifylens',
+  issue: 'https://github.com/damun-studio/verifylens/issues/new',
   x: 'https://x.com/the_100_9',
 };
 /** 빌드할 때 vscode/package.json 의 판 번호가 들어간다 (web/build.mjs) */

@@ -4,7 +4,7 @@ Tests can pass while a requirement is unmet. VerifyLens shows the line and flags
 
 VerifyLens uses rules without an LLM. The same input gives the same verdict. [Use it alongside AI review and fix tools such as `/ship`](#next-to-ai-review-and-fix-tools).
 
-**[Try it in your browser →](https://damunkorea.github.io/verifylens/)** · [Public record of mistakes](docs/known-mistakes.md)
+**[Try it in your browser →](https://damun-studio.github.io/verifylens/)** · [Public record of mistakes](docs/known-mistakes.md)
 
 ![Passing test and a late lock, a test with no check, and the public record of rule fixes](docs/first-look.png)
 
@@ -19,7 +19,7 @@ No install. Paste a requirement and some code; nothing leaves the page. Or paste
 **No requirements file yet? Start with weak tests.** In any repository, after your AI changed some tests:
 
 ```bash
-npx -y github:DamunKorea/verifylens weak
+npx -y github:damun-studio/verifylens weak
 ```
 
 It lists the tests your change added or changed that check no result (no check, `expect(true).toBe(true)`, a matcher without `()`, the value just given to a mock, an async check without `await`) or that it weakened. It exits with 1 when a test checks no result. The GitHub Action and the agent hook do the same when there is no requirements file.
@@ -30,7 +30,7 @@ The AI says "Done, all requirements implemented", and **every test passes.** The
 
 ![A Different card from the browser page: the requirement says attempt 5, the code acts on attempt 6, and the test passes. The chain shows the requirement with what was read from it ("after 5 times", "looks for: lock, account, consecutive, failures"), the code line src/auth.ts:10 user.failures > 5, the passing test, and "attempt 6 (required 5), 1 late"; two rows of dots show where each acts.](docs/chain-card.png)
 
-<sub>A card from the [browser page](https://damunkorea.github.io/verifylens/), as the engine drew it. Requirement (and what was read from it, with no LLM) → code line → tests → when it acts: only the last step disagrees, and the test still passes.</sub>
+<sub>A card from the [browser page](https://damun-studio.github.io/verifylens/), as the engine drew it. Requirement (and what was read from it, with no LLM) → code line → tests → when it acts: only the last step disagrees, and the test still passes.</sub>
 
 ```text
 Requirement    Lock the account after 5 consecutive failures
@@ -76,7 +76,7 @@ VerifyLens: the code does not match 1 requirement(s) in .verifylens/requirements
 Fix the code so it does what each requirement says. If a requirement itself looks wrong, ask the user instead of changing the requirements file or the check.
 ```
 
-<sub>Real output on our [demo pull request](https://github.com/DamunKorea/verifylens/pull/1). It is the same text the agent hooks return.</sub>
+<sub>Real output on our [demo pull request](https://github.com/damun-studio/verifylens/pull/1). It is the same text the agent hooks return.</sub>
 
 Whoever fixes failing checks, you, your agent, or a tool like `/ship`, starts from the exact line, the boundary values to test, and a rule not to edit the requirement or the test to make it pass.
 
@@ -114,12 +114,12 @@ Last checked: 2026-12-08
 
 | Channel | Version | Status |
 |---|---|---|
-| [GitHub Release](https://github.com/DamunKorea/verifylens/releases/tag/v0.32.0) | 0.32.0 | Available |
+| [GitHub Release](https://github.com/damun-studio/verifylens/releases/tag/v0.32.0) | 0.32.0 | Available |
 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=damun.verifylens) | 0.32.0 | Available |
 | [Open VSX](https://open-vsx.org/extension/damun/verifylens) | 0.32.0 | Available |
 | [GitHub Marketplace (Action)](https://github.com/marketplace/actions/verifylens) | 0.32.0 | Available |
 | Cursor extension search | 0.21.0 | Update pending (copies from Open VSX) |
-| [JetBrains preview on GitHub](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.23.0) | 0.23.0 | Available as a zip |
+| [JetBrains preview on GitHub](https://github.com/damun-studio/verifylens/releases/tag/jetbrains-v0.23.0) | 0.23.0 | Available as a zip |
 | [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/36281-verifylens) | 0.22.1 | Available |
 
 Every version is measured the same way: [docs/benchmark.md](docs/benchmark.md).
@@ -132,7 +132,7 @@ The same engine runs inside the editor and feels native to it: a requirements si
 
 - **VS Code:** open the Extensions view, search for **VerifyLens** and click **Install** ([Marketplace page](https://marketplace.visualstudio.com/items?itemName=damun.verifylens)).
 - **Cursor:** search for **VerifyLens** in the Extensions view and click **Install**. It comes from [Open VSX](https://open-vsx.org/extension/damun/verifylens). Other editors that use Open VSX (VSCodium, Windsurf) should find it the same way, but have not been checked.
-- **Or from a file:** download the `.vsix` from the [latest release](https://github.com/DamunKorea/verifylens/releases/latest), then **Extensions → ⋯ → Install from VSIX…**.
+- **Or from a file:** download the `.vsix` from the [latest release](https://github.com/damun-studio/verifylens/releases/latest), then **Extensions → ⋯ → Install from VSIX…**.
 
 Click the VerifyLens icon in the Activity Bar and choose **Try the sample**. The panel, the notes in the editor and the report are in English or Korean, following VS Code's display language; `verifylens.language` overrides it. To build the `.vsix` yourself:
 
@@ -148,14 +148,14 @@ See [vscode/README.md](vscode/README.md) for details.
 
 For IntelliJ IDEA and other JetBrains IDEs (platform 2026.1 or newer). It runs the same engine as the VS Code extension through your local Node.js (18+), so the verdicts are the same: a tool window with the status of each requirement, a gutter icon and a note on the evidence line, and a re-check when a file is saved. The UI is in English or Korean, following the IDE language. Running tests, importing requirements, the PR summary and the report view are not in this preview.
 
-In the IDE, open **Settings → Plugins → Marketplace**, search for **VerifyLens** and click **Install** ([Marketplace page](https://plugins.jetbrains.com/plugin/36281-verifylens)); the Marketplace has 0.22.1. The newest preview, 0.23.0 (weak tests in the IDE, Python test files too), is on GitHub first: download `verifylens-jetbrains-0.23.0.zip` from the [JetBrains preview release](https://github.com/DamunKorea/verifylens/releases/tag/jetbrains-v0.23.0) and install it with **Settings → Plugins → ⚙ → Install Plugin from Disk…**. Checked on IntelliJ IDEA 2026.3 and Android Studio 2026.1; WebStorm has not been tried. See [jetbrains/README.md](jetbrains/README.md).
+In the IDE, open **Settings → Plugins → Marketplace**, search for **VerifyLens** and click **Install** ([Marketplace page](https://plugins.jetbrains.com/plugin/36281-verifylens)); the Marketplace has 0.22.1. The newest preview, 0.23.0 (weak tests in the IDE, Python test files too), is on GitHub first: download `verifylens-jetbrains-0.23.0.zip` from the [JetBrains preview release](https://github.com/damun-studio/verifylens/releases/tag/jetbrains-v0.23.0) and install it with **Settings → Plugins → ⚙ → Install Plugin from Disk…**. Checked on IntelliJ IDEA 2026.3 and Android Studio 2026.1; WebStorm has not been tried. See [jetbrains/README.md](jetbrains/README.md).
 
 ## Use it on your own repo
 
 One line, no install (Node.js 22.18+ and git). In your repository, write the requirements in `.verifylens/requirements.md` (`- R1: Lock the account after 5 consecutive failures`), then:
 
 ```bash
-npx -y github:DamunKorea/verifylens ci --worktree --lang en
+npx -y github:damun-studio/verifylens ci --worktree --lang en
 ```
 
 It compares your working folder, including uncommitted files, with `origin/main` (or `main`), prints one line per requirement and exits with 1 when one is Different or Failed. The first run downloads VerifyLens from GitHub together with TypeScript, which it uses to read your code; later runs reuse the download.
@@ -164,7 +164,7 @@ It compares your working folder, including uncommitted files, with `origin/main`
 
 ```bash
 gh pr checkout 123
-npx -y github:DamunKorea/verifylens ci --pr 123 --run-tests --lang en
+npx -y github:damun-studio/verifylens ci --pr 123 --run-tests --lang en
 ```
 
 The requirements come from the pull request text and the issues it closes, read with your own `gh` (only the text; no requirements file needed). The code is read from your local git, and `--run-tests` runs your tests here (Vitest, Jest or node:test; or `--test-command "…"`) and uses the results. Your code does not leave your machine.
@@ -205,14 +205,14 @@ jobs:
           fetch-depth: 0          # the base branch is needed for the comparison
       # Optional: run your tests with a JUnit report, for example
       # - run: npx vitest run --reporter=junit --outputFile=junit.xml
-      - uses: DamunKorea/verifylens@v0.32.0
+      - uses: damun-studio/verifylens@v0.32.0
         with:
           requirements: .verifylens/requirements.md
           junit: junit.xml        # leave out if you have no report
           fail-on: different,failed   # add unverified to be strict
 ```
 
-The code is analyzed on the runner and is not sent anywhere. The same check runs locally with `npx -y github:DamunKorea/verifylens ci --repo . --base origin/main --requirements .verifylens/requirements.md`.
+The code is analyzed on the runner and is not sent anywhere. The same check runs locally with `npx -y github:damun-studio/verifylens ci --repo . --base origin/main --requirements .verifylens/requirements.md`.
 
 ## Check before an AI agent says it is done (hooks)
 
@@ -226,7 +226,7 @@ The code is analyzed on the runner and is not sent anywhere. The same check runs
 - **Tests that failed must be run again.** The names of failed tests are kept inside the git folder (`.git/verifylens-failed-tests.json`, never committed). After the code changes, if a new report does not include them, or the report is older than the code, they are reported as not run again. The hook asks the agent once to run those tests again, and a Failed requirement lists its failed tests by name. A test that passes is removed from the list. (The idea came from a comment on X: before calling a bug fixed, re-run the exact step that failed.)
 - **Tests changed to pass.** Each test file is compared with the base, test by test. If a test linked to a requirement had a number changed (`i < 5` → `i < 6`), an expected value changed, an assertion weakened or flipped (`toBe(0)` → `toBeGreaterThanOrEqual(0)`), an assertion removed, or the test removed or skipped, the hook asks the agent once to make the test check the requirement again, even when the requirement is Verified. The same line appears in the PR summary and as an annotation on the test. (Several people on X describe agents that make a suite green by editing the test.)
 
-The commands below need Node.js 22.18+ and git, and nothing else: `npx` downloads VerifyLens from GitHub on the first run (give that run a minute) and reuses it after that. To use a clone instead, replace `npx -y github:DamunKorea/verifylens` with `node --no-warnings /path/to/verifylens/src/cli.ts`.
+The commands below need Node.js 22.18+ and git, and nothing else: `npx` downloads VerifyLens from GitHub on the first run (give that run a minute) and reuses it after that. To use a clone instead, replace `npx -y github:damun-studio/verifylens` with `node --no-warnings /path/to/verifylens/src/cli.ts`.
 
 **Claude Code** — `.claude/settings.json` in your project. Claude receives the message as the reason to keep working (`"decision": "block"`).
 
@@ -236,7 +236,7 @@ The commands below need Node.js 22.18+ and git, and nothing else: `npx` download
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "npx -y github:DamunKorea/verifylens ci --hook claude --lang en", "timeout": 120 }
+          { "type": "command", "command": "npx -y github:damun-studio/verifylens ci --hook claude --lang en", "timeout": 120 }
         ]
       }
     ]
@@ -251,7 +251,7 @@ The commands below need Node.js 22.18+ and git, and nothing else: `npx` download
   "version": 1,
   "hooks": {
     "stop": [
-      { "command": "npx -y github:DamunKorea/verifylens ci --hook cursor --lang en" }
+      { "command": "npx -y github:damun-studio/verifylens ci --hook cursor --lang en" }
     ]
   }
 }
@@ -261,7 +261,7 @@ The commands below need Node.js 22.18+ and git, and nothing else: `npx` download
 
 ```sh
 #!/bin/sh
-npx -y github:DamunKorea/verifylens ci --worktree --lang en
+npx -y github:damun-studio/verifylens ci --worktree --lang en
 ```
 
 These were tested by piping each tool's hook input into the command on Windows (`vscode/test/ci.test.ts`), and by running the published `npx` command the way Claude Code runs a Stop hook: the first run, with an empty npm cache, took 30 seconds (the limit above is 120), and later runs about 8 to 9 seconds. A full agent session, where the agent writes the code, is stopped and fixes it, has not been recorded yet.

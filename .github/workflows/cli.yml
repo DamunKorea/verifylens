@@ -1,4 +1,4 @@
-# `npx -y github:DamunKorea/verifylens …` runs dist/cli.mjs, the command line bundled from src/ by tools/build-cli.mjs.
+# `npx -y github:damun-studio/verifylens …` runs dist/cli.mjs, the command line bundled from src/ by tools/build-cli.mjs.
 # This checks that the bundle in the repository matches src/, and that npx installs it from GitHub and runs it.
 name: CLI package
 

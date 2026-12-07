@@ -1,4 +1,4 @@
-// 명령줄을 자바스크립트 파일 하나(dist/cli.mjs)로 묶는다. `npx github:DamunKorea/verifylens …` 가 이 파일을 실행한다.
+// 명령줄을 자바스크립트 파일 하나(dist/cli.mjs)로 묶는다. `npx github:damun-studio/verifylens …` 가 이 파일을 실행한다.
 //   node tools/build-cli.mjs          만든다
 //   node tools/build-cli.mjs --check  저장소의 dist/cli.mjs 가 src 와 맞는지만 본다 (맞지 않으면 종료 코드 1)
 // Node 는 node_modules 안의 .ts 파일을 바로 실행하지 않으므로(타입 지우기를 하지 않음), npx 로 받은 패키지에는 묶은 파일이 필요하다.

@@ -11,14 +11,14 @@
     "color": "#0F1B30",
     "theme": "dark"
   },
-  "qna": "https://github.com/DamunKorea/verifylens/issues",
+  "qna": "https://github.com/damun-studio/verifylens/issues",
   "repository": {
     "type": "git",
-    "url": "https://github.com/DamunKorea/verifylens"
+    "url": "https://github.com/damun-studio/verifylens"
   },
-  "homepage": "https://github.com/DamunKorea/verifylens",
+  "homepage": "https://github.com/damun-studio/verifylens",
   "bugs": {
-    "url": "https://github.com/DamunKorea/verifylens/issues"
+    "url": "https://github.com/damun-studio/verifylens/issues"
   },
   "engines": {
     "vscode": "^1.85.0"

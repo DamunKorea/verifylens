@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>asia.damun.verifylens</id>
     <name>VerifyLens</name>
-    <vendor url="https://github.com/DamunKorea/verifylens">DAMUN</vendor>
+    <vendor url="https://github.com/damun-studio/verifylens">DAMUN</vendor>
 
     <description><![CDATA[
 <p><b>See per requirement whether an AI-generated change is verified, different, or not yet verified, before you commit.</b></p>
