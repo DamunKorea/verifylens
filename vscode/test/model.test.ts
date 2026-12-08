@@ -657,3 +657,41 @@ test('repository root keeps the spelling of the folder that was opened (junction
   // 저장소 밖의 폴더는 그대로 null
   assert.equal(M.gitRoot(dirname(link)), null);
 });
+
+// ---------------------------------------------------------------- 0.32.1: 규제 시장 데모(가상 주입 펌프)에서 찾은 넷
+import { analyzeFiles, evaluate } from '../../src/engine.ts';
+import { parseConstraints } from '../../src/numeric.ts';
+
+function judgeOne(code: string, req: string, testName: string) {
+  const set = analyzeFiles({ key: 'A', ref: 'case', sha: 'case', files: { 'src/feature.ts': code }, tests: [{ name: testName, status: 'pass', message: '' }] });
+  const report = evaluate([set], parseRequirements(`- R1: ${req}`), '.', 'main');
+  return { overall: report.summaries[0].overall, ev: set.perReq.R1?.evidence, tests: set.perReq.R1?.tests ?? [] };
+}
+
+test('「한 번의 양」 is an amount per dose, not a count of one', () => {
+  assert.equal(parseConstraints('추가 주입 한 번의 양이 10 mL 를 넘으면 거부한다').filter((c) => c.unit === 'cnt').length, 0);
+  // 「하루에 한 번만」은 그대로 횟수다
+  assert.equal(parseConstraints('비밀번호는 하루에 한 번만 바꿀 수 있다').some((c) => c.unit === 'cnt' && c.value === 1), true);
+});
+
+test('two comparisons on the same name: the one with the required value is the evidence (0.1, not 500)', () => {
+  const code = `export function setRate(rate: number) {\n  if (rate > 500) throw new Error('HIGH');\n  if (rate < 0.1) throw new Error('LOW');\n  return rate;\n}\n`;
+  const r = judgeOne(code, '주입 속도가 시간당 0.1 mL 미만이면 설정을 거부한다 | keywords: rate', 'rate below 0.1 mL/h is rejected');
+  assert.match(r.ev?.unit?.text ?? '', /rate < 0\.1/);
+  assert.equal(r.tests.length, 1, 'the test that names 0.1 is linked');
+  assert.equal(r.overall, '확인됨');
+});
+
+test('「막힘」 (a clog) is not 「막다」 (to block): an alarm test without rejection words still links', () => {
+  assert.equal(parseRequirements('- R1: 막힘 압력이 5초 이상 이어지면 경보를 울린다')[0].guardCue, false);
+  assert.equal(parseRequirements('- R1: 잠긴 계정은 로그인을 막는다')[0].guardCue, true);
+  const code = `export function occlusionAlarm(s: { since: number | null }, high: boolean, now: number) {\n  if (!high) { s.since = null; return false; }\n  if (s.since === null) s.since = now;\n  return now - s.since >= 5000;\n}\n`;
+  const r = judgeOne(code, '막힘 압력이 5초 이상 이어지면 경보를 울린다 | keywords: occlusion, alarm', 'occlusion alarm after 5 seconds of high pressure');
+  assert.equal(r.overall, '확인됨');
+});
+
+test('a count of doses already given does not show whether this one is included: no false 「다름」', () => {
+  const code = `export function giveBolus(ml: number, givenThisHour: number) {\n  if (givenThisHour >= 4) throw new Error('LIMIT');\n  return givenThisHour + 1;\n}\n`;
+  const r = judgeOne(code, '추가 주입은 1시간에 최대 4번까지 허용한다 | keywords: bolus, given', 'bolus is allowed at most 4 times per hour');
+  assert.notEqual(r.overall, '다름');
+});

@@ -50,6 +50,7 @@ Most of these were found by writing new cases ourselves or by trying VerifyLens 
 
 | Fixed in | What happened before |
 |---|---|
+| 0.32.1 | "Extra doses are allowed at most 4 times per hour" against `givenThisHour >= 4` (a count of doses already given) was Different: read as allowing fewer than 4. Whether such a count includes the current one is not visible in the code, so it is now Not verified with that reason. Found on a made-up medical-device example; the same example showed three correct requirements left Not verified (two comparisons on one value, a decimal number in a test name, 「막힘」 read as "block"), also fixed in 0.32.1. |
 | 0.18.0 | "Trial users get a reminder 3 days before the trial ends" was read as "at least 3 days", so `daysLeft === 3` was Different. A reminder or email N days before or after is now read as that day. A deadline ("2시간 전까지") and an expiry after sending stay as they were. |
 | 0.17.0 | A count kept in a variable before adding (`const count = await db.comment.count(…)`, then `count >= 10`, then `create`) was read as including the new one, so correct code for "at most 10 a day" was Different. |
 | 0.17.0 | A first rule for time windows matched too widely and made "3하루로 설정됨" false alarms in older sets. It was replaced before release. |
@@ -167,6 +168,7 @@ VerifyLens 는 LLM 이 아니라 규칙으로 판단해서, 규칙을 고치기 
 
 | 고친 판 | 전에 있던 일 |
 |---|---|
+| 0.32.1 | 「추가 주입은 1시간에 최대 4번」에 `givenThisHour >= 4`(이미 준 횟수)가 「4번 미만」으로 읽혀 「다름」. 이런 횟수에 이번 것이 들어가는지는 코드만으로 모르므로, 이제 그 이유와 함께 「미확인」. 가상 의료기기 예시에서 찾음. 같은 예시에서 맞는 요구사항 셋이 「미확인」으로 남던 것(한 값에 비교 둘, 검사 이름의 소수, 「막힘」을 「막다」로 읽음)도 0.32.1 에서 고침. |
 | 0.18.0 | 「체험 종료 3일 전에 알림」을 「3일 이상」으로 읽어 `daysLeft === 3` 을 「다름」. 이제 알림 · 메일을 N일 전 · 뒤에 보낸다는 말은 그날로 읽음. 마감(「2시간 전까지」)과 보낸 뒤 만료는 그대로 |
 | 0.17.0 | 더하기 전에 변수에 담은 개수(`const count = await db.comment.count(…)` 뒤 `count >= 10`, 그다음 `create`)를 새것까지 센 값으로 읽어, 「하루 10개까지」의 맞는 코드를 「다름」 |
 | 0.17.0 | 처음 만든 시간 창 규칙이 너무 넓게 걸려 예전 묶음에 「3하루로 설정됨」 거짓 경보가 생김. 공개 전에 바꿈 |

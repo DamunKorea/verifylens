@@ -7,7 +7,8 @@ import { numbersIn, parseConstraints } from './numeric.ts';
 /** 「관리자만」 · only: 다른 경우를 빼는 요구사항 */
 const ONLY_CUE = /[가-힣]만(?=\s|$)|\bonly\b/i;
 // 「선물할 수 없다」 · 「로그인할 수 없다」도 막으라는 말이다 (0.17.0 전에는 영어 cannot 만 읽었다)
-const GUARD_CUE = /(않|차단|거부|막|금지|불가|수\s*없|reject|deny|block|forbid|refuse|must not|cannot|can't)/i;
+// 「막힘 · 막혀 · 막히면」은 막힌 상태(폐색)를 말하지 막으라는 말이 아니다 (「막힘 압력이 5초 이상이면 경보」, 규제 시장 데모 12/8)
+const GUARD_CUE = /(않|차단|거부|막(?!힘|혀|히)|금지|불가|수\s*없|reject|deny|block|forbid|refuse|must not|cannot|can't)/i;
 /** 무엇을 확인하거나 막는 조건이 코드에 있어야 하는 요구사항 (함수 이름만 겹쳐서는 근거가 되지 않는다) */
 /** 「없으면 404」 · 「when the project does not exist」: 없는 경우를 걸러 내는 조건이 코드에 있어야 한다 (0.24.0, 맞는 코드 묶음에서 찾음) */
 const MISSING_CUE = /\b(?:does not|doesn't|do not|don't)\s+exist|\bnot found\b|\bis missing\b|\bno such\b|없으면|존재하지\s*않|찾을\s*수\s*없/i;

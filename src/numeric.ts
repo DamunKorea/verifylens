@@ -43,8 +43,8 @@ const SCALES: Partial<Record<UnitKind, number[]>> = {
 };
 
 const NUM = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*(억|천만|백만|십만|만|천|백)(?![가-힣]*(?:약|명히)))?/g;
-// 「한 번에」 · 「한 번도」 · 「두 번 다시」는 횟수 조건이 아니다
-const NATIVE_RE = /(?<![가-힣])(하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*(?=번(?!\s*(?:에|도|더|씩|쯤|다시))|회|개|명|살|시간|달)/g;
+// 「한 번에」 · 「한 번도」 · 「두 번 다시」 · 「한 번의 양」은 횟수 조건이 아니다 (「한 번의」는 규제 시장 데모에서 찾음, 12/8)
+const NATIVE_RE = /(?<![가-힣])(하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*(?=번(?!\s*(?:에|의|도|더|씩|쯤|다시))|회|개|명|살|시간|달)/g;
 const WORD_RE = /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|fifty|hundred)\b(?=\s+(?:times?|attempts?|tries|retries|failures?|failed|characters?|items?|days?|hours?|minutes?|seconds?|members?|users?|files?|consecutive))/gi;
 
 const MORE = 'more|greater|larger|bigger|longer|higher';
@@ -503,7 +503,8 @@ export function judge(c: Constraint, p: NumPart): Boundary {
   }
   // 「3번까지」인데 입력 변수만 보이면(entryCount >= 3) 그 값에 이번 것이 포함됐는지 알 수 없어 경계 하나 차이는 정할 수 없다.
   // 목록의 길이(.length)는 지금 개수가 분명하므로 그대로 판정한다.
-  if (isCapacity(c) && (c.unit === 'cnt' || c.unit === 'qty') && p.source === 'compare' && !p.preAdd && /count|hits|used|entries|requests|sent/i.test(p.left) && !/\.(?:length|size)$/.test(p.left) && (cut === wanted || cut === wanted - 1)) {
+  // 「1시간에 최대 4번」 ↔ givenThisHour >= 4 도 이미 준 횟수라 이번 것이 들어가는지 모른다. 「4번 미만」이라는 틀린 「다름」을 냈었다 (규제 시장 데모, 12/8)
+  if (isCapacity(c) && (c.unit === 'cnt' || c.unit === 'qty') && p.source === 'compare' && !p.preAdd && /count|hits|used|entries|requests|sent|given|taken|issued|so[_-]?far|already/i.test(p.left) && !/\.(?:length|size)$/.test(p.left) && (cut === wanted || cut === wanted - 1)) {
     return { ...b, why: 'path', say: T(`${say.ko}. 이 값에 이번 요청이 포함되는지 코드만으로 정해지지 않음`, `${say.en}. The code does not show whether this count includes the current one`) };
   }
   if (p.thenKind === 'reject' && c.validSide) {

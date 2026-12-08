@@ -1309,7 +1309,7 @@ function judge(c, p) {
     say = T(`\uCD5C\uB300 ${withUnit(cut, c)}\uAE4C\uC9C0 \uB4E4\uC5B4\uAC10`, `allows up to ${withUnitEn(cut, c)}`);
     if (c.rel === "lt") say = T(`${withUnit(cut, c)}\uAE4C\uC9C0 \uB4E4\uC5B4\uAC10`, `allows up to ${withUnitEn(cut, c)}`);
   }
-  if (isCapacity(c) && (c.unit === "cnt" || c.unit === "qty") && p.source === "compare" && !p.preAdd && /count|hits|used|entries|requests|sent/i.test(p.left) && !/\.(?:length|size)$/.test(p.left) && (cut === wanted || cut === wanted - 1)) {
+  if (isCapacity(c) && (c.unit === "cnt" || c.unit === "qty") && p.source === "compare" && !p.preAdd && /count|hits|used|entries|requests|sent|given|taken|issued|so[_-]?far|already/i.test(p.left) && !/\.(?:length|size)$/.test(p.left) && (cut === wanted || cut === wanted - 1)) {
     return { ...b, why: "path", say: T(`${say.ko}. \uC774 \uAC12\uC5D0 \uC774\uBC88 \uC694\uCCAD\uC774 \uD3EC\uD568\uB418\uB294\uC9C0 \uCF54\uB4DC\uB9CC\uC73C\uB85C \uC815\uD574\uC9C0\uC9C0 \uC54A\uC74C`, `${say.en}. The code does not show whether this count includes the current one`) };
   }
   if (p.thenKind === "reject" && c.validSide) {
@@ -1385,7 +1385,7 @@ var init_numeric = __esm({
       gb: [1, 1024, 1048576, 1073741824, 1e3, 1e6, 1e9]
     };
     NUM = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*(억|천만|백만|십만|만|천|백)(?![가-힣]*(?:약|명히)))?/g;
-    NATIVE_RE = /(?<![가-힣])(하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*(?=번(?!\s*(?:에|도|더|씩|쯤|다시))|회|개|명|살|시간|달)/g;
+    NATIVE_RE = /(?<![가-힣])(하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*(?=번(?!\s*(?:에|의|도|더|씩|쯤|다시))|회|개|명|살|시간|달)/g;
     WORD_RE = /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|fifty|hundred)\b(?=\s+(?:times?|attempts?|tries|retries|failures?|failed|characters?|items?|days?|hours?|minutes?|seconds?|members?|users?|files?|consecutive))/gi;
     MORE = "more|greater|larger|bigger|longer|higher";
     LESS = "less|fewer|smaller|shorter|lower";
@@ -3176,11 +3176,12 @@ function scoreUnit(req, u) {
     why.push(L("\uAC70\uBD80 \uBB38\uC7A5 \u2194 \uC870\uAC74 \uB4A4 throw/return", "rejection wording \u2194 throw/return after the condition"));
   }
   if (u.changed) s += 0.5;
-  return { score: s, why, num: num2 };
+  return { score: s, why, num: num2, exact: !!exact };
 }
-function moreSpecific(u, num2, best) {
+function moreSpecific(u, num2, best, exact = false) {
   if (u.kind !== best.u.kind) return u.kind === "condition";
   if (num2 !== best.num) return num2;
+  if (exact !== !!best.exact) return exact;
   return u.endLine - u.startLine < best.u.endLine - best.u.startLine;
 }
 function configNamed(req, f) {
@@ -3326,8 +3327,8 @@ function findEvidence(req, allUnits, fields = [], names = /* @__PURE__ */ new Se
   const bestOf = (pool) => {
     let top = null;
     for (const u of pool) {
-      const { score, why, num: num2 } = scoreUnit(req, u);
-      if (!top || score > top.score || score === top.score && moreSpecific(u, num2, top)) top = { u, score, why, num: num2 };
+      const { score, why, num: num2, exact } = scoreUnit(req, u);
+      if (!top || score > top.score || score === top.score && moreSpecific(u, num2, top, exact)) top = { u, score, why, num: num2, exact };
     }
     return top;
   };
@@ -3546,7 +3547,8 @@ function mapTests(req, tests, ev) {
     const need = Math.min(2, set.size);
     const negOk = (t) => !req.guardCue || NEGATIVE_TEST.test(t.name);
     const edge = (t) => boundaryTest(req, t.name) && NEGATIVE_TEST.test(t.name) ? 1 : 0;
-    return tests.filter((t) => sameRule(t) || agrees(t) || twiceOk(t) && negOk(t) && limitOk(t) && new Set([...testWords(t.name)].filter((x) => set.has(x))).size + edge(t) >= need || bySentence(t));
+    const decimal = (t) => req.numbers.some((n) => !Number.isInteger(n) && namedNumbers(t.name).includes(n)) ? 1 : 0;
+    return tests.filter((t) => sameRule(t) || agrees(t) || twiceOk(t) && negOk(t) && limitOk(t) && new Set([...testWords(t.name)].filter((x) => set.has(x))).size + edge(t) + decimal(t) >= need || bySentence(t));
   }
   return tests.filter((t) => sameRule(t) || agrees(t) || bySentence(t));
 }
@@ -3899,7 +3901,7 @@ var init_requirements = __esm({
     init_i18n();
     init_numeric();
     ONLY_CUE = /[가-힣]만(?=\s|$)|\bonly\b/i;
-    GUARD_CUE = /(않|차단|거부|막|금지|불가|수\s*없|reject|deny|block|forbid|refuse|must not|cannot|can't)/i;
+    GUARD_CUE = /(않|차단|거부|막(?!힘|혀|히)|금지|불가|수\s*없|reject|deny|block|forbid|refuse|must not|cannot|can't)/i;
     MISSING_CUE = /\b(?:does not|doesn't|do not|don't)\s+exist|\bnot found\b|\bis missing\b|\bno such\b|없으면|존재하지\s*않|찾을\s*수\s*없/i;
     HTTP_STATUS = /\b(?:return|returns|respond|responds|response|status|http|with)\s+(?:an?\s+|the\s+|http\s+)?([1-5]\d\d)\b|\b([1-5]\d\d)\s+(?:error|status|response|not found|forbidden|unauthori[sz]ed|conflict)\b/gi;
     CHECK_CUE = /\bmust\b|\brequired?\b|\bneeds?\b|\bhave to\b|\bhas to\b|해야|여야|필요|만\s+\S+\s*수\s*있|\bonce\s+(?:per|a|each|for)\b|\bonly once\b|\bonly one\b|한\s*번(?:씩)?만|하나만|중복/i;

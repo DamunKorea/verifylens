@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.32.1
+
+Four reading mistakes found on a made-up medical-device example (an infusion pump's settings, with requirements written in Korean). No verdict changes on our earlier cases (80 files).
+
+- **Two comparisons on the same value.** For "reject a rate below 0.1 mL/h", the code has `rate > 500` and `rate < 0.1`. Both matched the value's name and a number, and the first one was taken as evidence. Now, when the scores are equal, the comparison whose number is the requirement's own number wins.
+- **Decimal numbers in test names.** "0.1" in a test name was split into "0" and "1", so the test "rate below 0.1 mL/h is rejected" was not linked. A decimal number in a test name that matches the requirement now counts as one shared word.
+- **「막힘」 (a blockage) is not "block".** "막힘 압력이 5초 이상이면 경보" (alarm when an occlusion lasts 5 seconds) was read as a rule that rejects something, so a test that checks the alarm was not linked. 막힘 · 막혀 · 막히면 no longer mean reject; 막는다 still does.
+- **A count of what was already given.** "At most 4 per hour" against `givenThisHour >= 4` was Different ("allows fewer than 4"). Whether the count already includes the current one is not visible in the code, so it is now Not verified with that reason, as `count`, `used` and `sent` already were. Names with `given`, `taken`, `issued`, `so_far` and `already` are read the same way. Also, 「한 번의 양」 (the amount of one dose) is no longer read as a count of one.
+- This example was looked at while fixing, so its result after the fix is not evidence of accuracy. 143 tests, VS Code integration test.
+
 ## 0.32.0
 
 Does a passing test really guard the line? A new opt-in check for one pull request. No verdict changes on our earlier cases (it is off unless you ask for it).

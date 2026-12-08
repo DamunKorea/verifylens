@@ -184,7 +184,7 @@ const numberPart = (req: Requirement, p: NumPart) => (!p.strLen && !p.listLen) |
 /** if 블록 안 문장에만 있는 낱말의 무게 (조건식 낱말은 1) */
 const BODY_WEIGHT = 0.5;
 
-function scoreUnit(req: Requirement, u: Unit): { score: number; why: string[]; num: boolean } {
+function scoreUnit(req: Requirement, u: Unit): { score: number; why: string[]; num: boolean; exact: boolean } {
   const why: string[] = [];
   let num = false;
   const set = new Set(req.tokens);
@@ -219,13 +219,16 @@ function scoreUnit(req: Requirement, u: Unit): { score: number; why: string[]; n
     why.push(L('거부 문장 ↔ 조건 뒤 throw/return', 'rejection wording ↔ throw/return after the condition'));
   }
   if (u.changed) s += 0.5;
-  return { score: s, why, num };
+  return { score: s, why, num, exact: !!exact };
 }
 
-/** 점수가 같을 때: 함수보다 조건, 숫자가 맞는 조건, 더 좁은 범위(안쪽 조건)를 고른다. */
-function moreSpecific(u: Unit, num: boolean, best: { u: Unit; num: boolean }): boolean {
+/** 점수가 같을 때: 함수보다 조건, 숫자가 맞는 조건, 값까지 같은 조건, 더 좁은 범위(안쪽 조건)를 고른다. */
+function moreSpecific(u: Unit, num: boolean, best: { u: Unit; num: boolean; exact?: boolean }, exact = false): boolean {
   if (u.kind !== best.u.kind) return u.kind === 'condition';
   if (num !== best.num) return num;
+  // 「0.1 mL 미만이면 거부」: 같은 이름의 두 비교(rate > 500 · rate < 0.1)가 모두 숫자 조건이면 값이 같은 쪽이 근거다.
+  // 이름만 맞는 앞 줄(rate > 500)을 골랐었다 (규제 시장 데모, 12/8)
+  if (exact !== !!best.exact) return exact;
   return u.endLine - u.startLine < best.u.endLine - best.u.startLine;
 }
 
@@ -514,7 +517,7 @@ function findEvidence(req: Requirement, allUnits: Unit[], fields: SchemaField[] 
   // (「잠긴 계정은 로그인할 수 없다」 ↔ 부르지 않는 assertNotLocked 안의 if (account.locked) throw — 근거 줄 고친 뒤 새 묶음에서 찾음, 11/22)
   const dead = new Set(allUnits.filter((u) => u.kind === 'function' && u.uncalled).map((u) => `${u.file}#${u.fn}`));
   const units = dead.size ? allUnits.filter((u) => !dead.has(`${u.file}#${u.fn}`)) : allUnits;
-  let best: { u: Unit; score: number; why: string[]; num: boolean } | null = null;
+  let best: { u: Unit; score: number; why: string[]; num: boolean; exact: boolean } | null = null;
   // 설정값 줄(timeout: options.timeout ?? 10_000)은 숫자를 말하는 요구사항의 근거다. 그 줄은 문장 전체의 낱말을 가지므로
   // 숫자 없는 요구사항(「Add an init hook」)에는 엉뚱하게 이어졌다 (실제 PR 시험 ky, 0.26.0 다음)
   const settingOnly = (u: Unit) => u.kind === 'condition' && !!u.cond?.parts?.length && u.cond.parts.every((p) => p.source === 'config');
@@ -524,8 +527,8 @@ function findEvidence(req: Requirement, allUnits: Unit[], fields: SchemaField[] 
   const bestOf = (pool: Unit[]) => {
     let top: typeof best = null;
     for (const u of pool) {
-      const { score, why, num } = scoreUnit(req, u);
-      if (!top || score > top.score || (score === top.score && moreSpecific(u, num, top))) top = { u, score, why, num };
+      const { score, why, num, exact } = scoreUnit(req, u);
+      if (!top || score > top.score || (score === top.score && moreSpecific(u, num, top, exact))) top = { u, score, why, num, exact };
     }
     return top;
   };
@@ -864,7 +867,9 @@ function mapTests(req: Requirement, tests: TestCase[], ev: Evidence): TestCase[]
     // (키워드 하나 + 요구사항 문장 낱말 하나로 잇는 것은 0.18.0 을 만들며 해 봤다가 되돌렸다:
     //  「잠긴 계정은 맞는 비밀번호로도 로그인할 수 없다」에 「5번 실패하면 잠근다」 검사가 이어져 「확인됨」이 됐다)
     // 검사 이름도 용어집으로 읽는다: 한국어 검사 이름(「관리자가 아니면 …」)이 영어 키워드(admin)와 이어진다 (0.24.0)
-    return tests.filter((t) => sameRule(t) || agrees(t) || (twiceOk(t) && negOk(t) && limitOk(t) && new Set([...testWords(t.name)].filter((x) => set.has(x))).size + edge(t) >= need) || bySentence(t));
+    // 소수(0.1)는 낱말로 나누면 0 · 1 이 되어 키워드 칸의 '0.1' 과 맞지 않는다: 검사 이름의 숫자로 따로 센다 (「0.1 mL/h 미만」, 규제 시장 데모 12/8)
+    const decimal = (t: TestCase) => (req.numbers.some((n) => !Number.isInteger(n) && namedNumbers(t.name).includes(n)) ? 1 : 0);
+    return tests.filter((t) => sameRule(t) || agrees(t) || (twiceOk(t) && negOk(t) && limitOk(t) && new Set([...testWords(t.name)].filter((x) => set.has(x))).size + edge(t) + decimal(t) >= need) || bySentence(t));
   }
   // 자동 연결은 넓게 걸리므로 검사 연결은 좁게 잡는다. 잘못 이어서 「확인됨」이 되는 것보다 「미실행」으로 남는 쪽이 낫다.
   // 조건: 위 bySentence — 개념의 3분의 2(또는 근거와 맞는 절반), 거부 요구사항이면 검사 이름도 거부·실패를 말해야 한다.
