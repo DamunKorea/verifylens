@@ -119,7 +119,7 @@ Last checked: 2026-12-08
 | [Open VSX](https://open-vsx.org/extension/damun/verifylens) | 0.32.1 | Available |
 | [GitHub Marketplace (Action)](https://github.com/marketplace/actions/verifylens) | 0.32.1 | Available |
 | Cursor extension search | 0.21.0 | Update pending (copies from Open VSX) |
-| [JetBrains preview on GitHub](https://github.com/damun-studio/verifylens/releases/tag/jetbrains-v0.23.0) | 0.23.0 | Available as a zip |
+| [JetBrains preview on GitHub](https://github.com/damun-studio/verifylens/releases/tag/jetbrains-v0.23.1) | 0.23.1 | Available as a zip |
 | [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/36281-verifylens) | 0.23.0 | Available |
 
 Every version is measured the same way: [docs/benchmark.md](docs/benchmark.md).
@@ -148,7 +148,7 @@ See [vscode/README.md](vscode/README.md) for details.
 
 For IntelliJ IDEA and other JetBrains IDEs (platform 2026.1 or newer). It runs the same engine as the VS Code extension through your local Node.js (18+), so the verdicts are the same: a tool window with the status of each requirement, a gutter icon and a note on the evidence line, and a re-check when a file is saved. The UI is in English or Korean, following the IDE language. Running tests, importing requirements, the PR summary and the report view are not in this preview.
 
-In the IDE, open **Settings → Plugins → Marketplace**, search for **VerifyLens** and click **Install** ([Marketplace page](https://plugins.jetbrains.com/plugin/36281-verifylens)); the Marketplace has 0.23.0 (weak tests in the IDE, Python test files too). The same version is also on GitHub: download `verifylens-jetbrains-0.23.0.zip` from the [JetBrains preview release](https://github.com/damun-studio/verifylens/releases/tag/jetbrains-v0.23.0) and install it with **Settings → Plugins → ⚙ → Install Plugin from Disk…**. Checked on IntelliJ IDEA 2026.3 and Android Studio 2026.1; WebStorm has not been tried. See [jetbrains/README.md](jetbrains/README.md).
+In the IDE, open **Settings → Plugins → Marketplace**, search for **VerifyLens** and click **Install** ([Marketplace page](https://plugins.jetbrains.com/plugin/36281-verifylens)); the Marketplace has 0.23.0 (weak tests in the IDE, Python test files too). The newest preview, 0.23.1 (the engine of VS Code 0.32.1: four kinds of requirement read more carefully), is on GitHub first: download `verifylens-jetbrains-0.23.1.zip` from the [JetBrains preview release](https://github.com/damun-studio/verifylens/releases/tag/jetbrains-v0.23.1) and install it with **Settings → Plugins → ⚙ → Install Plugin from Disk…**. Checked on IntelliJ IDEA 2026.3 and Android Studio 2026.1; WebStorm has not been tried. See [jetbrains/README.md](jetbrains/README.md).
 
 ## Use it on your own repo
 
