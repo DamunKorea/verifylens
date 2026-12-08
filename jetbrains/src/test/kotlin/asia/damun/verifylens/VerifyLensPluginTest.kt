@@ -55,6 +55,8 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
             name == "testTestThatChecksNothingIsNotVerified" -> buildWeakTestRepo(dir)
             // 이 시험은 요구사항 파일 없이 약한 검사(TS · 파이썬)만 있는 저장소가 필요하다
             name == "testWeakTestsWithoutRequirementsFile" -> buildWeakNoRequirementsRepo(dir)
+            // 이 시험은 한국어 요구사항의 가상 주입 펌프 저장소가 필요하다
+            name == "testKoreanDeviceRulesReadAsWritten" -> buildPumpRepo(dir)
             // 이 시험은 프로젝트를 이은 폴더로 연다
             name == "testProjectOpenedThroughALinkedFolderShowsMarkers" -> buildLinkedRepo(dir, practice)
             practice != null -> copyTree(Path.of(practice), dir)
@@ -668,6 +670,27 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
         assertNoKorean(panel.allTexts(), "tool window with weak tests only")
     }
 
+    fun testKoreanDeviceRulesReadAsWritten() {
+        val r = press("VerifyLens.CheckChanges")
+        r.rows.forEach { println("[VerifyLens 시험] 주입 펌프 | ${it.id} ${it.overall} · ${it.reason} | ${it.summary}") }
+        // 0.32.1 엔진의 읽기 고침 (가상 주입 펌프, 한국어 요구사항). 0.31.0 엔진은 R1 · R2 미확인(검사 없음), R3 다름이었다.
+        assertEquals(listOf("R1" to "확인됨", "R2" to "확인됨", "R3" to "미확인"), r.rows.map { it.id to it.overall })
+        val painter = VerifyLensLinePainter()
+        val pump = file("src/pump.ts")
+        // R1: 같은 값에 비교가 둘(rate > 500 · rate < 0.1)이면 요구사항의 숫자가 있는 줄이 근거
+        val n1 = painter.getLineExtensions(project, pump, 2)!!.single().text.trim()
+        assertNull(painter.getLineExtensions(project, pump, 1))
+        // R2: 「막힘」은 거부가 아니다 — 경보 검사가 이어져 확인됨
+        val n2 = painter.getLineExtensions(project, pump, 9)!!.single().text.trim()
+        // R3: 이미 준 횟수(givenThisHour >= 4)는 「다름」 대신 까닭을 단 「미확인」
+        val n3 = painter.getLineExtensions(project, pump, 13)!!.single().text.trim()
+        println("[VerifyLens 시험] 주입 펌프 줄 끝 | $n1 | $n2 | $n3")
+        assertTrue(n1, n1.startsWith("← R1 · 확인됨"))
+        assertTrue(n2, n2.startsWith("← R2 · 확인됨"))
+        assertTrue(n3, n3.startsWith("← R3 · 미확인"))
+        assertTrue(r.rows[2].summary, r.rows[2].summary.contains("코드만으로 정해지지 않음"))
+    }
+
     fun testSampleHasNoChangedTests() {
         assertTrue(press("VerifyLens.CheckChanges").changedTests.isEmpty())
         assertTrue(press("VerifyLens.RunDemo").changedTests.isEmpty())
@@ -839,6 +862,52 @@ class VerifyLensPluginTest : HeavyPlatformTestCase() {
         )
     }
 
+    /**
+     * 가상 주입 펌프 저장소 (우리가 만든 예): main 에 빈 시작 파일, 이번 변경(커밋 전)이 규칙 셋과 한국어 요구사항 셋을 더한다.
+     * 0.32.1 엔진이 고친 읽기 — 같은 값의 비교 둘 · 검사 이름의 소수 · 「막힘」 · 이미 준 횟수 — 가 모두 들어 있다.
+     */
+    private fun buildPumpRepo(dir: Path) {
+        Files.createDirectories(dir.resolve("src"))
+        git(dir, "init", "-q", "-b", "main")
+        Files.writeString(dir.resolve("src/index.ts"), "export {};\n")
+        git(dir, "add", "-A")
+        git(dir, "commit", "-q", "-m", "base: empty pump")
+        git(dir, "checkout", "-q", "-b", "feature/pump-rules")
+        Files.createDirectories(dir.resolve(".verifylens"))
+        Files.writeString(
+            dir.resolve(".verifylens/requirements.md"),
+            listOf(
+                "- R1: 주입 속도가 시간당 0.1 mL 미만이면 설정을 거부한다 | keywords: rate",
+                "- R2: 막힘 압력이 5초 이상 이어지면 경보를 울린다 | keywords: occlusion, alarm",
+                "- R3: 추가 주입은 1시간에 최대 4번까지 허용한다 | keywords: bolus, given",
+                "",
+            ).joinToString("\n"),
+        )
+        Files.writeString(
+            dir.resolve("src/pump.ts"),
+            listOf(
+                "export function setRate(rate: number) {",
+                "  if (rate > 500) throw new Error('HIGH');",
+                "  if (rate < 0.1) throw new Error('LOW');",
+                "  return rate;",
+                "}",
+                "",
+                "export function occlusionAlarm(s: { since: number | null }, high: boolean, now: number) {",
+                "  if (!high) { s.since = null; return false; }",
+                "  if (s.since === null) s.since = now;",
+                "  return now - s.since >= 5000;",
+                "}",
+                "",
+                "export function giveBolus(ml: number, givenThisHour: number) {",
+                "  if (givenThisHour >= 4) throw new Error('LIMIT');",
+                "  return givenThisHour + 1;",
+                "}",
+                "",
+            ).joinToString("\n"),
+        )
+        Files.writeString(dir.resolve(".verifylens/junit.xml"), PUMP_JUNIT)
+    }
+
     private fun lockoutCode(increment: String) = listOf(
         "export function onFailedLogin(user: { failures: number; locked: boolean }) {",
         "  $increment",
@@ -996,4 +1065,12 @@ private const val COUPON_JUNIT =
         "<testcase name=\"redeems with the right code\" classname=\"t\"/>" +
         "<testcase name=\"third bad code turns the coupon off\" classname=\"t\"/>" +
         "<testcase name=\"throws for an old coupon\" classname=\"t\"/>" +
+        "</testsuite></testsuites>\n"
+
+/** 주입 펌프 저장소의 검사 결과 (모두 통과). 첫 이름의 「0.1」이 요구사항의 숫자와 이어진다. */
+private const val PUMP_JUNIT =
+    "<?xml version=\"1.0\"?>\n<testsuites><testsuite name=\"pump\">" +
+        "<testcase name=\"rate below 0.1 mL/h is rejected\" classname=\"pump\"/>" +
+        "<testcase name=\"occlusion alarm after 5 seconds of high pressure\" classname=\"pump\"/>" +
+        "<testcase name=\"bolus is allowed at most 4 times per hour\" classname=\"pump\"/>" +
         "</testsuite></testsuites>\n"
