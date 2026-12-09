@@ -745,6 +745,19 @@ export function analyzeFile(file: string, content: string, changed: Set<number> 
         const host = enclosing(n);
         const sl = line(n.getStart(sf));
         addCond(n, cur, `${cur?.name ?? ''} ${host.getText(sf)}`, sl, sl, false, cond);
+      } else {
+        // 숫자 없는 비교를 돌려주는 줄도 그 함수의 판단이다: return result === 'noPass' || result === 'busy' (canRetry)
+        // 전에는 숫자 비교만 조건 줄로 읽어, 이런 함수는 「이름만 겹침」으로 남았다 (첫 실제 사용자 PR, 12/9)
+        let top: ts.Node = n;
+        while (top.parent && (ts.isParenthesizedExpression(top.parent) || (ts.isBinaryExpression(top.parent) && (top.parent.operatorToken.kind === ts.SyntaxKind.BarBarToken || top.parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)))) top = top.parent;
+        const returned = top.parent && (ts.isReturnStatement(top.parent) || (ts.isArrowFunction(top.parent) && top.parent.body === top));
+        if (returned && !seen.has(top)) {
+          seen.add(top);
+          const sl = line(top.getStart(sf));
+          const host = enclosing(top);
+          // 돌려주는 값이 곧 그 함수의 답(되나 · 안 되나)이므로 막는 조건과 같이 본다
+          addCond(top, cur, `${cur?.name ?? ''} ${host.getText(sf)}`, sl, line(top.getEnd()), true, { expr: clip(top.getText(sf), 120), parts: [] }, top as ts.Expression);
+        }
       }
     } else if (ts.isCallExpression(n) || ts.isPropertyAssignment(n) || ((ts.isVariableDeclaration(n) || ts.isParameter(n) || ts.isBindingElement(n)) && n.initializer && ts.isIdentifier(n.name)) || isDefaultAssign(n)) {
       // const SESSION_TTL_MS = 1800000, options.retries ??= 10, (size = 21) => …, { limit = 20 } 처럼 값만 정해 두는 경우도 설정값으로 읽는다

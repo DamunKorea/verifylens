@@ -43,6 +43,14 @@ export function undecidedReasons(report: Report, s: ReqSummary): UndecidedKind[]
   }
   // 근거가 아예 없으면 「코드에 숫자 없음」은 같은 말이다
   if (out.has('no-evidence')) out.delete('missing');
+  // keywords 없이 한국어로 쓴 요구사항이 코드와 이어지지 않으면(근거 없음 · 숫자 없음 · 이름만 겹침),
+  // 셋을 「한국어 낱말이 코드와 안 이어짐」 하나로 바꾸고 무엇을 적으면 되는지 예까지 보인다 (첫 실제 사용자 의견, 12/8)
+  const unlinked: UndecidedKind[] = ['no-evidence', 'missing', 'no-check'];
+  if (s.req.auto && /[가-힣]/.test(s.req.text) && unlinked.some((k) => out.has(k))) {
+    const order = [...out].map((k) => (unlinked.includes(k) ? 'korean-words' : k));
+    out.clear();
+    for (const k of order) out.add(k);
+  }
   if (report.sets.some((x) => x.perReq[s.req.id].ownTests)) out.add('own-test');
   if (report.sets.some((x) => x.perReq[s.req.id].outsideChange)) out.add('outside-change');
   if (report.sets.some((x) => x.perReq[s.req.id].cantFail)) out.add('weak-test');

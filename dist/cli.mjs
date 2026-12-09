@@ -793,6 +793,16 @@ function analyzeFile(file, content, changed) {
         const host = enclosing(n);
         const sl = line(n.getStart(sf));
         addCond(n, cur2, `${cur2?.name ?? ""} ${host.getText(sf)}`, sl, sl, false, cond);
+      } else {
+        let top = n;
+        while (top.parent && (ts.isParenthesizedExpression(top.parent) || ts.isBinaryExpression(top.parent) && (top.parent.operatorToken.kind === ts.SyntaxKind.BarBarToken || top.parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken))) top = top.parent;
+        const returned = top.parent && (ts.isReturnStatement(top.parent) || ts.isArrowFunction(top.parent) && top.parent.body === top);
+        if (returned && !seen.has(top)) {
+          seen.add(top);
+          const sl = line(top.getStart(sf));
+          const host = enclosing(top);
+          addCond(top, cur2, `${cur2?.name ?? ""} ${host.getText(sf)}`, sl, line(top.getEnd()), true, { expr: clip(top.getText(sf), 120), parts: [] }, top);
+        }
       }
     } else if (ts.isCallExpression(n) || ts.isPropertyAssignment(n) || (ts.isVariableDeclaration(n) || ts.isParameter(n) || ts.isBindingElement(n)) && n.initializer && ts.isIdentifier(n.name) || isDefaultAssign(n)) {
       const p = ts.isCallExpression(n) ? callPart(n) : ts.isPropertyAssignment(n) ? propertyPart(n) : ts.isVariableDeclaration(n) || ts.isParameter(n) || ts.isBindingElement(n) ? configPart(n, n.name.text, n.initializer) : configPart(n, n.left.getText(sf), n.right);
@@ -1516,6 +1526,15 @@ var init_numeric = __esm({
       "no-evidence": {
         label: { ko: "\uADFC\uAC70 \uC5C6\uC74C", en: "no evidence" },
         action: { ko: "\uAD6C\uD604\uC774 \uC788\uB294\uC9C0 \uD655\uC778\uD55C\uB2E4. \uC788\uC73C\uBA74 \u300C| keywords: \uCF54\uB4DC\uC5D0 \uB098\uC624\uB294 \uC601\uC5B4 \uB2E8\uC5B4\u300D\uB97C \uC694\uAD6C\uC0AC\uD56D\uC5D0 \uBD99\uC778\uB2E4.", en: "Check that it is implemented. If it is, add \u201C| keywords: words in the code\u201D to the requirement." }
+      },
+      // 한국어로 쓴 요구사항은 정해 둔 낱말 목록(잠금 → lock 등)에 있는 말만 영어 코드와 이어진다.
+      // 첫 실제 사용자가 「한국어 요구사항 5개 중 2개만 찾았다」고 알려 줌(12/8): 무엇을 적으면 되는지 예까지 보인다
+      "korean-words": {
+        label: { ko: "\uD55C\uAD6D\uC5B4 \uB0B1\uB9D0\uC774 \uCF54\uB4DC\uC640 \uC548 \uC774\uC5B4\uC9D0", en: "Korean words not matched to the code" },
+        action: {
+          ko: "\uD55C\uAD6D\uC5B4 \uC694\uAD6C\uC0AC\uD56D\uC740 \uC815\uD574 \uB454 \uB0B1\uB9D0 \uBAA9\uB85D(\uC7A0\uAE08 \u2192 lock \uAC19\uC740)\uC5D0 \uC788\uB294 \uB9D0\uB9CC \uC601\uC5B4 \uCF54\uB4DC\uC640 \uC774\uC5B4\uC9C4\uB2E4. \uAD6C\uD604\uC774 \uC788\uC73C\uBA74 \uADF8 \uD568\uC218 \xB7 \uBCC0\uC218 \uC774\uB984\uC5D0 \uB098\uC624\uB294 \uC601\uC5B4 \uB0B1\uB9D0\uC744 \uBB38\uC7A5 \uB05D\uC5D0 \uBD99\uC778\uB2E4. \uC608: \u300C- R1: \uBE44\uBC00\uBC88\uD638\uB97C 5\uBC88 \uD2C0\uB9AC\uBA74 \uC7A0\uADFC\uB2E4 | keywords: password, attempts, lock\u300D",
+          en: "A requirement written in Korean is matched to English code only through a fixed word list (\uC7A0\uAE08 \u2192 lock and so on). If it is implemented, append the English words from its function and variable names. For example: \u201C- R1: \u2026 | keywords: password, attempts, lock\u201D"
+        }
       },
       "extra-condition": {
         label: { ko: "\uC870\uAC74\uC774 \uB354 \uC788\uC74C", en: "extra condition" },
@@ -2933,7 +2952,8 @@ var init_glossary = __esm({
       [/초대/, "invite invitation"],
       [/투표/, "vote poll ballot"],
       [/응모|신청/, "entry apply application"],
-      [/들어오|입장|참여|참가/, "join enter"],
+      // 입장은 admit 으로도 쓴다 (첫 실제 사용자 PR 의 isAdmitted, 12/9)
+      [/들어오|입장|참여|참가/, "join enter admit admission"],
       [/학생/, "student"],
       [/수업|강의/, "lesson course class"],
       [/시험/, "exam test"],
@@ -2960,7 +2980,15 @@ var init_glossary = __esm({
       [/작업|할\s*일/, "job task"],
       [/실행/, "run execute"],
       [/동시/, "concurrent concurrency parallel"],
-      [/대기열/, "queue"],
+      // 「다시 줄 서기」(canRetry · requeue): 줄 서기는 대기열, 다시 줄 서기는 다시 시도다 (첫 실제 사용자 PR, 12/9)
+      [/대기열|줄\s*서/, "queue"],
+      // (커서 → cursor · 번호표 → ticket 도 넣어 봤다가 뺐다: 「커서가 내 번호표에 닿으면 입장한다」가 isAdmitted 를 망가뜨린 코드에서
+      //  cursor · ticket 을 쓰는 다른 함수(peopleAhead)를 근거로 잡아 「확인됨」이 됐다. 그때는 keywords 로 함수 이름을 적으면 된다)
+      [/혼잡|붐비/, "busy congestion overload"],
+      [/매진|품절/, "sold soldout"],
+      [/다시\s*줄\s*서|재대기/, "retry requeue"],
+      // 「주문 응답이 503이면」: 응답은 코드에서 response · status 로 쓴다
+      [/응답/, "response status"],
       [/캐시/, "cache"],
       [/연결/, "connection connect"],
       [/프로젝트/, "project"],
@@ -3158,6 +3186,7 @@ function scoreUnit(req, u) {
   const weight = (t) => !inCond || inCond.has(t) ? 1 : setOnly.has(t) ? 0 : BODY_WEIGHT;
   const hits = req.auto ? req.concepts.reduce((n, c) => n + Math.max(0, ...c.filter((t) => u.tokens.includes(t)).map(weight)), 0) : shared.reduce((n, t) => n + weight(t), 0);
   let s = u.kind === "function" ? Math.min(hits, 1.5) : hits;
+  if (!req.auto && u.kind === "condition" && u.fn && req.keywords.some((k) => /[a-z][A-Z]|[a-z]_[a-z]/.test(k) && k.toLowerCase() === u.fn.toLowerCase())) s += 1;
   if (shared.length) why.push(L(`\uACB9\uCE58\uB294 \uB2E8\uC5B4: ${shared.join(", ")}`, `shared words: ${shared.join(", ")}`));
   const parts = (u.cond?.parts ?? []).filter((p) => numberPart(req, p));
   const exact = parts.find((p) => litMatches(req, p.lit));
@@ -3544,7 +3573,7 @@ function mapTests(req, tests, ev) {
   };
   if (!req.auto) {
     const set = /* @__PURE__ */ new Set([...req.tokens, ...req.numbers.map(String)]);
-    const need = Math.min(2, set.size);
+    const need = Math.min(2, set.size, req.keywords.length + req.numbers.length);
     const negOk = (t) => !req.guardCue || NEGATIVE_TEST.test(t.name);
     const edge = (t) => boundaryTest(req, t.name) && NEGATIVE_TEST.test(t.name) ? 1 : 0;
     const decimal = (t) => req.numbers.some((n) => !Number.isInteger(n) && namedNumbers(t.name).includes(n)) ? 1 : 0;
@@ -4583,6 +4612,12 @@ function undecidedReasons(report, s) {
     if (rr.evidence.caveat) out.add("extra-condition");
   }
   if (out.has("no-evidence")) out.delete("missing");
+  const unlinked = ["no-evidence", "missing", "no-check"];
+  if (s.req.auto && /[가-힣]/.test(s.req.text) && unlinked.some((k) => out.has(k))) {
+    const order = [...out].map((k) => unlinked.includes(k) ? "korean-words" : k);
+    out.clear();
+    for (const k of order) out.add(k);
+  }
   if (report.sets.some((x) => x.perReq[s.req.id].ownTests)) out.add("own-test");
   if (report.sets.some((x) => x.perReq[s.req.id].outsideChange)) out.add("outside-change");
   if (report.sets.some((x) => x.perReq[s.req.id].cantFail)) out.add("weak-test");

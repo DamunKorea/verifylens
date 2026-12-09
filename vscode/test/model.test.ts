@@ -695,3 +695,90 @@ test('a count of doses already given does not show whether this one is included:
   const r = judgeOne(code, '추가 주입은 1시간에 최대 4번까지 허용한다 | keywords: bolus, given', 'bolus is allowed at most 4 times per hour');
   assert.notEqual(r.overall, '다름');
 });
+
+// ---------------------------------------------------------------- 한국어 요구사항이 근거를 못 찾을 때 keywords 안내 (첫 실제 사용자 의견, 12/8)
+import { undecidedReasons, nextAction } from '../../src/summary.ts';
+
+function reasonsFor(code: string, req: string) {
+  const set = analyzeFiles({ key: 'A', ref: 'case', sha: 'case', files: { 'src/feature.ts': code }, tests: [] });
+  const report = evaluate([set], parseRequirements(`- R1: ${req}`), '.', 'main');
+  const s = report.summaries[0];
+  return { overall: s.overall, reasons: undecidedReasons(report, s), next: nextAction(s, report) };
+}
+
+test('a Korean requirement not linked to the code and without keywords says which English words to add', () => {
+  const code = `export function shipOrder(order: { paid: boolean }) {\n  if (!order.paid) throw new Error('UNPAID');\n  return true;\n}\n`;
+  const ko = reasonsFor(code, '환불 요청은 구매 후 7일 안에만 받는다');
+  assert.equal(ko.overall, '미확인');
+  assert.ok(ko.reasons.includes('korean-words'), ko.reasons.join(','));
+  assert.ok(!ko.reasons.some((k) => k === 'no-evidence' || k === 'missing' || k === 'no-check'));
+  assert.match(ko.next, /keywords/);
+  // keywords 를 적었거나 영어 문장이면 예전 안내 그대로
+  assert.ok(reasonsFor(code, '환불 요청은 구매 후 7일 안에만 받는다 | keywords: refund, days').reasons.every((k) => k !== 'korean-words'));
+  assert.ok(reasonsFor(code, 'Refund requests are accepted only within 7 days of purchase').reasons.every((k) => k !== 'korean-words'));
+});
+
+// ---------------------------------------------------------------- 첫 실제 사용자의 대기열 PR(사례 A)에서 받은 셋 (12/9)
+const QUEUE_CODE = `export function isAdmitted(ticket: number, cursor: number): boolean {
+  return cursor >= ticket;
+}
+export function orderResult(status: number, code: string | undefined): string | null {
+  if (status === 200) return null;
+  if (code === 'SOLD_OUT') return 'soldOut';
+  if (status === 503) return 'busy';
+  return null;
+}
+export function canRetry(result: string): boolean {
+  return result === 'noPass' || result === 'busy';
+}
+`;
+function judgeQueue(req: string, tests: string[]) {
+  const set = analyzeFiles({ key: 'A', ref: 'case', sha: 'case', files: { 'src/rules.ts': QUEUE_CODE }, tests: tests.map((name) => ({ name, status: 'pass' as const, message: '' })) });
+  const report = evaluate([set], parseRequirements(`- R1: ${req}`), '.', 'main');
+  return { overall: report.summaries[0].overall, ev: set.perReq.R1?.evidence, tests: (set.perReq.R1?.tests ?? []).map((t) => t.name) };
+}
+
+test('「입장」 links to admitted code (isAdmitted), and broken code does not borrow another function', () => {
+  const r = judgeQueue('커서가 내 번호표에 닿으면 입장한다', ['admitted when the cursor reaches my ticket']);
+  assert.equal(r.ev?.unit?.fn, 'isAdmitted');
+  // 낱말이 하나(입장)만 이어지면 근거로 확정하지 않고, keywords 안내를 보인다
+  assert.equal(r.overall, '미확인');
+  // cursor · ticket 을 쓰는 다른 함수가 있어도, isAdmitted 를 망가뜨린 코드가 그 함수로 「확인됨」이 되지 않는다
+  const other = `export function peopleAhead(ticket: number, cursor: number): number {
+  return Math.max(0, ticket - cursor);
+}
+export function isAdmitted(ticket: number, cursor: number): boolean {
+  return true;
+}
+`;
+  const set = analyzeFiles({ key: 'A', ref: 'case', sha: 'case', files: { 'src/rules.ts': other }, tests: [{ name: 'people ahead never goes below 0 when the cursor passes my ticket', status: 'pass', message: '' }] });
+  const report = evaluate([set], parseRequirements('- R1: 커서가 내 번호표에 닿으면 입장한다'), '.', 'main');
+  assert.notEqual(report.summaries[0].overall, '확인됨');
+});
+
+test('the line status === 503 is not reported as 「503 not found」', () => {
+  const r = judgeQueue('주문 응답이 SOLD_OUT이면 매진, 503이면 혼잡을 보여 준다', ['503 shows busy']);
+  assert.match(r.ev?.unit?.text ?? '', /status === 503/);
+  assert.ok(r.ev?.boundaries?.every((b) => b.ok === true), JSON.stringify(r.ev?.boundaries));
+  assert.deepEqual(r.tests, ['503 shows busy']);
+});
+
+test('a returned string comparison is the deciding line: canRetry is found, with or without keywords', () => {
+  const plain = judgeQueue('다시 줄 서기 버튼은 입장 시간이 지났거나 혼잡했을 때만 보여 준다', ['retry button only for pass expired or busy']);
+  assert.match(plain.ev?.unit?.text ?? '', /result === 'noPass' \|\| result === 'busy'/);
+  assert.equal(plain.overall, '확인됨');
+  // 키워드 칸의 canRetry 는 낱말 둘로 나뉘어도 키워드 하나다: 검사 이름에 retry 만 있어도 잇는다
+  const kw = judgeQueue('다시 줄 서기 버튼은 입장 시간이 지났거나 혼잡했을 때만 보여 준다 | keywords: canRetry', ['retry button only for pass expired or busy']);
+  assert.equal(kw.ev?.status, '발견');
+  assert.deepEqual(kw.tests, ['retry button only for pass expired or busy']);
+});
+
+test('a keyword that is the function name pins that function', () => {
+  const r = judgeQueue('커서가 내 번호표에 닿으면 입장한다 | keywords: isAdmitted', ['admitted when the cursor reaches my ticket']);
+  assert.equal(r.ev?.status, '발견');
+  assert.equal(r.overall, '확인됨');
+  // 판단 줄이 없는 함수(return true)는 이름을 적어도 확인됨이 아니다
+  const broken = analyzeFiles({ key: 'A', ref: 'case', sha: 'case', files: { 'src/rules.ts': QUEUE_CODE.replace('return cursor >= ticket;', 'return true;') }, tests: [{ name: 'admitted when the cursor reaches my ticket', status: 'pass', message: '' }] });
+  const report = evaluate([broken], parseRequirements('- R1: 커서가 내 번호표에 닿으면 입장한다 | keywords: isAdmitted'), '.', 'main');
+  assert.notEqual(report.summaries[0].overall, '확인됨');
+});

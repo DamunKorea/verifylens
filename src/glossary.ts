@@ -159,7 +159,8 @@ const GLOSSARY: [RegExp, string][] = [
   [/초대/, 'invite invitation'],
   [/투표/, 'vote poll ballot'],
   [/응모|신청/, 'entry apply application'],
-  [/들어오|입장|참여|참가/, 'join enter'],
+  // 입장은 admit 으로도 쓴다 (첫 실제 사용자 PR 의 isAdmitted, 12/9)
+  [/들어오|입장|참여|참가/, 'join enter admit admission'],
   [/학생/, 'student'],
   [/수업|강의/, 'lesson course class'],
   [/시험/, 'exam test'],
@@ -186,7 +187,15 @@ const GLOSSARY: [RegExp, string][] = [
   [/작업|할\s*일/, 'job task'],
   [/실행/, 'run execute'],
   [/동시/, 'concurrent concurrency parallel'],
-  [/대기열/, 'queue'],
+  // 「다시 줄 서기」(canRetry · requeue): 줄 서기는 대기열, 다시 줄 서기는 다시 시도다 (첫 실제 사용자 PR, 12/9)
+  [/대기열|줄\s*서/, 'queue'],
+  // (커서 → cursor · 번호표 → ticket 도 넣어 봤다가 뺐다: 「커서가 내 번호표에 닿으면 입장한다」가 isAdmitted 를 망가뜨린 코드에서
+  //  cursor · ticket 을 쓰는 다른 함수(peopleAhead)를 근거로 잡아 「확인됨」이 됐다. 그때는 keywords 로 함수 이름을 적으면 된다)
+  [/혼잡|붐비/, 'busy congestion overload'],
+  [/매진|품절/, 'sold soldout'],
+  [/다시\s*줄\s*서|재대기/, 'retry requeue'],
+  // 「주문 응답이 503이면」: 응답은 코드에서 response · status 로 쓴다
+  [/응답/, 'response status'],
   [/캐시/, 'cache'],
   [/연결/, 'connection connect'],
   [/프로젝트/, 'project'],

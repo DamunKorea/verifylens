@@ -200,6 +200,12 @@ function scoreUnit(req: Requirement, u: Unit): { score: number; why: string[]; n
     ? req.concepts.reduce((n, c) => n + Math.max(0, ...c.filter((t) => u.tokens.includes(t)).map(weight)), 0)
     : shared.reduce((n, t) => n + weight(t), 0);
   let s = u.kind === 'function' ? Math.min(hits, 1.5) : hits;
+  // 키워드 칸에 함수 이름을 그대로 적었으면(| keywords: isAdmitted) 그 함수와 그 안의 줄을 가리킨 것이다.
+  // 이름이 낱말 하나(admit)로만 남아 점수가 모자라 「일부 발견」이던 것 (첫 실제 사용자 PR, 12/9)
+  // 코드에서 베껴 온 이름 모양(isAdmitted · can_retry)일 때만이다: login 같은 낱말은 함수 이름과 같아도 그 함수를 가리킨 것이 아니다
+  // (넓게 했다가 예전 사례 「탈퇴한 회원은 로그인할 수 없다 | keywords: withdrawn, login」의 검사 없는 코드가 확인됨이 됨)
+  // 함수 전체가 아니라 그 안의 판단 줄에만 더한다: 판단 줄이 없는 함수(return true)는 이름만 맞을 뿐이다
+  if (!req.auto && u.kind === 'condition' && u.fn && req.keywords.some((k) => /[a-z][A-Z]|[a-z]_[a-z]/.test(k) && k.toLowerCase() === u.fn!.toLowerCase())) s += 1;
   if (shared.length) why.push(L(`겹치는 단어: ${shared.join(', ')}`, `shared words: ${shared.join(', ')}`));
   const parts = (u.cond?.parts ?? []).filter((p) => numberPart(req, p));
   const exact = parts.find((p) => litMatches(req, p.lit));
@@ -859,7 +865,8 @@ function mapTests(req: Requirement, tests: TestCase[], ev: Evidence): TestCase[]
   if (!req.auto) {
     const set = new Set([...req.tokens, ...req.numbers.map(String)]);
     // 키워드가 하나뿐이면 그 낱말 하나로 잇는다 (둘을 요구하면 영영 이어지지 않는다)
-    const need = Math.min(2, set.size);
+    // 키워드 칸의 이름 하나(canRetry)는 낱말 둘(can · retry)로 나뉘어도 키워드 하나다: 검사 이름에 retry 만 있어도 잇는다 (첫 실제 사용자 PR, 12/9)
+    const need = Math.min(2, set.size, req.keywords.length + req.numbers.length);
     // 막는 요구사항이면 키워드로 잇는 검사도 거부를 말해야 한다 (「저장한다」 검사는 「형식이 틀리면 저장하지 않는다」의 근거가 아니다)
     const negOk = (t: TestCase) => !req.guardCue || NEGATIVE_TEST.test(t.name);
     // 「3번까지」의 경계 검사(a fourth … is rejected)는 서수가 숫자 하나 몫을 한다

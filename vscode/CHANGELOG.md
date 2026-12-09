@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.32.2
+
+Three readings fixed from a user's report on their own pull request: five rules for a queue screen, written in Korean, where only two were found. No verdict changes on our earlier cases (80 files).
+
+- **「입장」 (being let in) also means `admit`.** "입장한다" was looked up only as `join` / `enter`, so `isAdmitted` was not found. The fixed word list now also has 응답 → `response`, `status`, 혼잡 → `busy`, 매진 → `sold`, and 다시 줄 서기 (queue again) → `retry`.
+- **`status === 503` is read as the 503 in the requirement.** "응답이 503이면 혼잡" (show busy on 503) pointed at the line `if (status === 503)` yet said the number 503 was not found, because 응답 (response) did not link to `status`.
+- **A function that returns a comparison of words is a deciding line.** `return result === 'noPass' || result === 'busy'` (in `canRetry`) was not read as a check, because only comparisons with numbers were; the requirement stayed "name only". Such a returned comparison is now read as the line that decides.
+- **Keywords copied from the code.** `| keywords: canRetry` was split into two words (can, retry) and a test had to name both; one name in the keyword list now counts as one keyword. A keyword that is exactly a function's name in code form (`isAdmitted`, `can_retry`) points at the deciding lines inside that function (not at a function with no check in it, such as `return true`).
+- **Korean requirement not linked to the code.** When a requirement written in Korean, without keywords, does not link to the code, the reason now says so (「한국어 낱말이 코드와 안 이어짐」) and the next step shows an example: `- R1: … | keywords: password, attempts, lock`.
+- On that pull request: 4 of 5 requirements are now Verified without keywords (2 before), and the fifth with `| keywords: isAdmitted`. With the code broken on purpose, those requirements become Different or Not verified, not Verified. This case was looked at while fixing, so it is not evidence of accuracy. 148 tests, VS Code integration test.
+
 ## 0.32.1
 
 Four reading mistakes found on a made-up medical-device example (an infusion pump's settings, with requirements written in Korean). No verdict changes on our earlier cases (80 files).

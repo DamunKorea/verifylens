@@ -545,7 +545,7 @@ export function boundaryShort(b: Boundary | undefined, lang = getLang()): string
  * 「미확인」의 종류. 쓰는 사람이 왜 판단하지 못했는지와 무엇을 하면 되는지 바로 보이게 한다.
  * 숫자 조건에서 나오는 것(wording ~ conflict)과 요구사항 전체에서 나오는 것(no-evidence ~ stale)이 있다.
  */
-export type UndecidedKind = 'wording' | 'edge' | 'path' | 'unresolved' | 'missing' | 'conflict' | 'no-check' | 'state-unread' | 'no-evidence' | 'extra-condition' | 'unchecked-input' | 'no-window' | 'no-test' | 'not-run' | 'no-results' | 'stale' | 'not-behavior' | 'type-level' | 'own-test' | 'outside-change' | 'weak-test' | 'unguarded';
+export type UndecidedKind = 'wording' | 'edge' | 'path' | 'unresolved' | 'missing' | 'conflict' | 'no-check' | 'state-unread' | 'no-evidence' | 'korean-words' | 'extra-condition' | 'unchecked-input' | 'no-window' | 'no-test' | 'not-run' | 'no-results' | 'stale' | 'not-behavior' | 'type-level' | 'own-test' | 'outside-change' | 'weak-test' | 'unguarded';
 const UNDECIDED: Record<UndecidedKind, { label: Text; action: Text }> = {
   wording: {
     label: { ko: '문장에 방향 없음', en: 'wording has no direction' },
@@ -588,6 +588,15 @@ const UNDECIDED: Record<UndecidedKind, { label: Text; action: Text }> = {
   'no-evidence': {
     label: { ko: '근거 없음', en: 'no evidence' },
     action: { ko: '구현이 있는지 확인한다. 있으면 「| keywords: 코드에 나오는 영어 단어」를 요구사항에 붙인다.', en: 'Check that it is implemented. If it is, add “| keywords: words in the code” to the requirement.' },
+  },
+  // 한국어로 쓴 요구사항은 정해 둔 낱말 목록(잠금 → lock 등)에 있는 말만 영어 코드와 이어진다.
+  // 첫 실제 사용자가 「한국어 요구사항 5개 중 2개만 찾았다」고 알려 줌(12/8): 무엇을 적으면 되는지 예까지 보인다
+  'korean-words': {
+    label: { ko: '한국어 낱말이 코드와 안 이어짐', en: 'Korean words not matched to the code' },
+    action: {
+      ko: '한국어 요구사항은 정해 둔 낱말 목록(잠금 → lock 같은)에 있는 말만 영어 코드와 이어진다. 구현이 있으면 그 함수 · 변수 이름에 나오는 영어 낱말을 문장 끝에 붙인다. 예: 「- R1: 비밀번호를 5번 틀리면 잠근다 | keywords: password, attempts, lock」',
+      en: 'A requirement written in Korean is matched to English code only through a fixed word list (잠금 → lock and so on). If it is implemented, append the English words from its function and variable names. For example: “- R1: … | keywords: password, attempts, lock”',
+    },
   },
   'extra-condition': {
     label: { ko: '조건이 더 있음', en: 'extra condition' },

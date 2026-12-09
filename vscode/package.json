@@ -2,7 +2,7 @@
   "name": "verifylens",
   "displayName": "VerifyLens",
   "description": "A rule check for each requirement, next to your AI reviewer, and for tests that check nothing: verified, different or not yet verified, with the exact code line and the tests that ran. No LLM, same input same verdict, local.",
-  "version": "0.32.1",
+  "version": "0.32.2",
   "publisher": "damun",
   "license": "MIT",
   "icon": "media/icon.png",
